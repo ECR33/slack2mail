@@ -27,8 +27,8 @@
             </v-col>
 
             <v-col cols="12">
-                <v-text-field v-model="subject" label="件名" :disabled="!editable" />
-                <v-textarea v-model="bodyText" label="本文" :rows="12" :disabled="!editable" />
+                <v-text-field v-model="subject" label="件名" :disabled="!editable" variant="outlined" />
+                <v-textarea v-model="bodyText" label="本文" :rows="12" :disabled="!editable" variant="outlined" />
                 <p class="text-caption text-grey-darken-1">
                     宛先条件・送信日時・確認者数の変更はSlackモーダル(「編集」ボタン)で行ってください。
                 </p>
