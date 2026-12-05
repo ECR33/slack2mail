@@ -18,8 +18,9 @@ import { syncEmailSlackMessage } from '#shared/utils/slack'
 
 export default defineEventHandler(async event => {
     const parts = await readMultipartFormData(event)
-    const tenantId = parts?.find(p => p.name === 'tenant_id')?.text() ?? ''
-    const emailId = parts?.find(p => p.name === 'email_id')?.text() ?? ''
+    // nitropackのmultipart partにはtext()がないためdata.toString()で抽出する
+    const tenantId = parts?.find(p => p.name === 'tenant_id')?.data?.toString() ?? ''
+    const emailId = parts?.find(p => p.name === 'email_id')?.data?.toString() ?? ''
     const filePart = parts?.find(p => p.name === 'file')
     if (!filePart?.data || filePart.data.length === 0) {
         throw createError({ statusCode: 400, message: 'ファイルがありません' })
