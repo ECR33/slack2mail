@@ -5,10 +5,11 @@ import { getSlackChatMessage, getSlackOauthTokenByTenantId } from '#shared/utils
 import { getTenantSlug } from '#shared/utils/supabase'
 import { WebClient } from '@slack/web-api'
 import { parseEmbeded } from '#shared/utils'
+import { parseEmbededHtml } from '#shared/utils/html'
 import { parseAttachmentMetas, ATTACHMENT_BUCKET } from '#shared/utils/attachments'
 import {
     appendMessage, getSentFolder, createRawMessage, getMessageId, getEmailClients,
-    getTrailerLink, getNumberOfSent, getEmails, resolveEmailTargets, updateSentEmail,
+    getTrailerLink, getTrailerLinkHtml, getNumberOfSent, getEmails, resolveEmailTargets, updateSentEmail,
     upsertEmail,
     expandEmailTargets,
     getWaitingEmails,
@@ -147,6 +148,11 @@ export default defineTask({
                             subject: parseEmbeded(email.subject, recipient.embeded_values),
                             text: parseEmbeded(email.body, recipient.embeded_values) + getTrailerLink(app_url, recipient.tracking_token),
                             replyTo: sender_mail_addr,
+                            // HTMLメール: text+htmlのmultipart/alternative(textはfallback)。
+                            // 埋込み値はhtml版ではHTMLエスケープして差し込む。
+                            html: email.html
+                                ? parseEmbededHtml(email.html, recipient.embeded_values) + getTrailerLinkHtml(app_url, recipient.tracking_token)
+                                : undefined,
                             // 添付はMailComposerがmultipart/mixedパートとして本文後に追加する。
                             // rawMessageBufferはSMTP送信とIMAP Sent書込みの両方に使われるため、
                             // 送信メール・Sentフォルダコピーの両方に添付が入る。

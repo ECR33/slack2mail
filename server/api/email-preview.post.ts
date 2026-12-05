@@ -8,6 +8,7 @@
 import { requireTenantMembership } from '../utils/email-access'
 import { getSampleEventData, getTargetCount } from '#shared/utils/supabase'
 import { parseEmbeded } from '#shared/utils'
+import { parseEmbededHtml, normalizeQuillHtml } from '#shared/utils/html'
 
 export default defineEventHandler(async event => {
     const body = await readBody(event)
@@ -17,20 +18,23 @@ export default defineEventHandler(async event => {
     const filterMode = body?.filter_mode === 'or' ? 'or' : 'and'
     const subject = typeof body?.subject === 'string' ? body.subject : ''
     const text = typeof body?.body === 'string' ? body.body : ''
+    const htmlRaw = typeof body?.html === 'string' ? body.html : ''
 
     const { adminClient } = await requireTenantMembership(event, tenantId)
 
     if (!eventName) {
-        return { count: 0, target_info: null, subject, body: text }
+        return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? normalizeQuillHtml(htmlRaw) : null }
     }
 
     const count = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
     const sample = await getSampleEventData(tenantId, eventName, filter, filterMode, adminClient)
+    const embeded = sample?.embeded_values ?? {}
 
     return {
         count,
         target_info: sample?.email_addr ?? null,
-        subject: parseEmbeded(subject, sample?.embeded_values ?? {}),
-        body: parseEmbeded(text, sample?.embeded_values ?? {})
+        subject: parseEmbeded(subject, embeded),
+        body: parseEmbeded(text, embeded),
+        html: htmlRaw ? parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded) : null
     }
 })

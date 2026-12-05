@@ -127,8 +127,9 @@ export const getSlackViewValues = (payloadStr: string | any, _email: Email | nul
         approval_count: 0,
         approval_border: parseInt(values.approve_count.select_action.selected_option.value),
         approved_by: [],
-        // 添付はSlackモーダルでは編集できないため、編集時はDBの既存値を保持する(Web UIで編集)
+        // 添付・HTML本文はSlackでは編集できないため、編集時はDBの既存値を保持する(Web UIで編集)
         attachments: _email?.attachments ?? null,
+        html: _email?.html ?? null,
         created_by: _email?.created_by ?? payload.user.id ?? "",
         created_at: _email?.created_at ?? DateTime.now().toISO(),
         team_id: _email?.team_id ?? payload.team.id ?? "",
@@ -1173,6 +1174,18 @@ export const getSlackChatMessage = (email: Email, target_count: number | null = 
             text: {
                 type: "mrkdwn",
                 text: `*対象人数*: ${target_count}人`
+            }
+        })
+    }
+
+    // HTMLメールの形式表示(Slackでは本文のテキスト版のみ表示。HTMLはWebプレビューで確認)
+    if (email.html) {
+        blocks.push({
+            type: "section",
+            block_id: "mail_format",
+            text: {
+                type: "mrkdwn",
+                text: "*形式*: :e-mail: HTMLメール(テキスト版も併送されます。HTMLの確認はWebプレビューで)"
             }
         })
     }

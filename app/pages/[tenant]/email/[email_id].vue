@@ -7,6 +7,7 @@
                 <v-expansion-panel title="解説">
                     <template v-slot:text>
                         この画面ではメールの件名・本文・宛先条件・送信予定・確認者数・添付ファイルを編集できます。<br>
+                        形式を<b>HTML</b>にするとリッチテキスト(Quill)でHTMLメールを作成できます(Slackでは作れません)。<br>
                         保存すると内容が変わったため<b>承認はリセットされます</b>(Slackの「編集」と同じ動き)。<br>
                         添付ファイルの追加・削除はWebでのみ可能です(SlackモーダルにはアップロードUIがありません)。<br>
                         「プレビュー」は宛先条件に一致する1件のレコードで埋込み文字((( 変数名 )))を解決した結果を表示します。
@@ -31,38 +32,47 @@
     <template v-else-if="email">
         <h3>メール内容</h3>
         <v-row>
-            <v-col cols="12">
-                <v-text-field v-model="subject" label="件名" placeholder="メールの件名" variant="outlined"
-                    density="compact" hide-details :disabled="!editable" />
+            <v-col cols="12" sm="4">
+                <v-select v-model="format" label="形式" :items="formatItems" item-title="name" item-value="value"
+                    variant="outlined" density="compact" hide-details :disabled="!editable" />
             </v-col>
+        </v-row>
+        <v-row>
             <v-col cols="12">
-                <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined"
-                    density="compact" hide-details rows="12" :disabled="!editable" />
+                <v-text-field v-model="subject" label="件名" placeholder="メールの件名" variant="outlined" density="compact"
+                    hide-details :disabled="!editable" />
+            </v-col>
+            <v-col v-if="format === 'text'" cols="12">
+                <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined" density="compact"
+                    hide-details rows="12" :disabled="!editable" />
+            </v-col>
+            <v-col v-else cols="12">
+                <RichTextEditor v-model="htmlContent" @update:plain-text="plainText = $event" />
+                <p class="text-caption text-grey-darken-1">
+                    HTML版を作成します。Slackの表示とテキストフォールバックには、この内容の平文が自動で使われます。
+                </p>
             </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
                 <span class="text-caption text-grey-darken-1 mr-2">埋込み文字:</span>
-                <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1">((( {{ v }} )))</v-chip>
+                <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1">((( {{ v }}
+                    )))</v-chip>
             </v-col>
         </v-row>
 
         <h3>宛先条件</h3>
         <v-row>
             <v-col cols="12" sm="4">
-                <v-select v-model="eventName" label="イベント" :items="eventNames" variant="outlined"
-                    density="compact" hide-details :disabled="!editable" @update:model-value="onEventChange" />
+                <v-select v-model="eventName" label="イベント" :items="eventNames" variant="outlined" density="compact"
+                    hide-details :disabled="!editable" @update:model-value="onEventChange" />
             </v-col>
             <v-col v-if="recipientGroups.length > 0" cols="12" sm="4">
                 <v-select v-model="filterMode" label="宛先選択条件" :items="filterModeItems" item-title="name"
                     item-value="value" variant="outlined" density="compact" hide-details :disabled="!editable" />
             </v-col>
-            <v-col cols="12" sm="4">
-                <v-select v-model="approvalBorder" label="確認者数" :items="[5, 4, 3, 2, 1]" variant="outlined"
-                    density="compact" hide-details :disabled="!editable" />
-            </v-col>
             <v-col v-for="group in recipientGroups" :key="group.column_name" cols="12" sm="6">
                 <v-select v-model="selectedFilters[group.column_name]" :label="group.column_name"
-                    :items="group.column_values.map(v => String(v))" multiple chips
-                    variant="outlined" density="compact" hide-details :disabled="!editable" />
+                    :items="group.column_values.map(v => String(v))" multiple chips variant="outlined" density="compact"
+                    hide-details :disabled="!editable" />
             </v-col>
         </v-row>
 
@@ -78,6 +88,14 @@
             </v-col>
             <v-col cols="12" class="text-caption text-grey-darken-1">
                 「自動設定」は承認の5分後に送信されます(Slackと同じ)。
+            </v-col>
+        </v-row>
+
+        <h3>確認者数</h3>
+        <v-row>
+            <v-col cols="12" sm="4">
+                <v-select v-model="approvalBorder" label="確認者数" :items="[5, 4, 3, 2, 1]" variant="outlined"
+                    density="compact" hide-details :disabled="!editable" />
             </v-col>
         </v-row>
 
@@ -101,7 +119,8 @@
         <v-row>
             <v-col cols="12">
                 <p class="text-caption text-grey-darken-1">
-                    上限: 1ファイル {{ formatSize(MAX_ATTACHMENT_FILE_BYTES) }} / 合計 {{ formatSize(MAX_ATTACHMENT_TOTAL_BYTES) }} / {{ MAX_ATTACHMENT_COUNT }}個まで
+                    上限: 1ファイル {{ formatSize(MAX_ATTACHMENT_FILE_BYTES) }} / 合計 {{ formatSize(MAX_ATTACHMENT_TOTAL_BYTES)
+                    }} / {{ MAX_ATTACHMENT_COUNT }}個まで
                 </p>
                 <v-list v-if="attachments.length > 0" density="compact">
                     <v-list-item v-for="a in attachments" :key="a.id">
@@ -111,7 +130,8 @@
                         <v-list-item-title>{{ a.filename }}</v-list-item-title>
                         <v-list-item-subtitle>{{ formatSize(a.size) }} / {{ a.mimetype }}</v-list-item-subtitle>
                         <template v-slot:append>
-                            <v-btn :href="downloadUrl(a.id)" size="small" variant="text" icon="mdi-download" aria-label="ダウンロード" />
+                            <v-btn :href="downloadUrl(a.id)" size="small" variant="text" icon="mdi-download"
+                                aria-label="ダウンロード" />
                             <v-btn v-if="editable" size="small" variant="text" icon="mdi-delete" color="error"
                                 aria-label="削除" @click="removeAttachment(a.id)" />
                         </template>
@@ -119,7 +139,8 @@
                 </v-list>
                 <div v-if="editable" class="mt-2">
                     <input ref="fileInput" type="file" style="display: none" @change="uploadAttachment" />
-                    <v-btn variant="outlined" prepend-icon="mdi-upload" :loading="uploading" @click="fileInput?.click()">
+                    <v-btn variant="outlined" prepend-icon="mdi-upload" :loading="uploading"
+                        @click="fileInput?.click()">
                         添付を追加
                     </v-btn>
                 </div>
@@ -137,7 +158,9 @@
                         検索条件に一致するレコードの例: {{ previewTargetInfo }}
                     </div>
                     <div class="text-subtitle-1 mb-2">{{ previewSubject }}</div>
-                    <pre class="mail-preview">{{ previewBody }}</pre>
+                    <!-- HTML版はsandbox iframeで表示(スクリプト実行禁止) -->
+                    <iframe v-if="previewHtml" class="mail-preview-frame" sandbox="" :srcdoc="previewHtml" />
+                    <pre v-else class="mail-preview">{{ previewBody }}</pre>
                 </v-card-text>
                 <v-card-actions>
                     <v-spacer></v-spacer>
@@ -166,6 +189,9 @@ const email_id = String(route.params.email_id ?? '')
 const email = ref<Email | null>(null)
 const subject = ref('')
 const bodyText = ref('')
+const format = ref<'text' | 'html'>('text')
+const htmlContent = ref('')
+const plainText = ref('')
 const eventName = ref('')
 const filterMode = ref<'and' | 'or'>('and')
 const approvalBorder = ref(3)
@@ -187,12 +213,17 @@ const targetCount = ref<number | null>(null)
 const previewDialog = ref(false)
 const previewSubject = ref('')
 const previewBody = ref('')
+const previewHtml = ref<string | null>(null)
 const previewTargetInfo = ref<string | null | undefined>(undefined)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const snackbarQueue = ref()
 const snackbarMessages = ref<{ text: string, color: string }[]>([])
 
+const formatItems = [
+    { name: 'テキスト', value: 'text' },
+    { name: 'HTML(リッチテキスト)', value: 'html' },
+]
 const filterModeItems = [
     { name: 'すべての条件に一致 (AND)', value: 'and' },
     { name: 'いずれかの条件に一致 (OR)', value: 'or' },
@@ -217,6 +248,12 @@ const statusColor = computed(() => {
 
 const downloadUrl = (attachmentId: string) =>
     `/api/email-attachments/download?tenant_id=${encodeURIComponent(tenant_id)}&email_id=${encodeURIComponent(email_id)}&attachment_id=${encodeURIComponent(attachmentId)}`
+
+watch(format, (f) => {
+    // text→html: 平文を初期HTMLとして使う(平文はそのまま有効なHTML)。html→text: Quill平文を本文へ反映
+    if (f === 'html' && !htmlContent.value) htmlContent.value = bodyText.value
+    if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
+})
 
 const addMessage = (color: string, text: string) => {
     snackbarMessages.value.push({ text, color })
@@ -286,6 +323,9 @@ const load = async () => {
 
         subject.value = email.value.subject ?? ''
         bodyText.value = email.value.body ?? ''
+        format.value = email.value.html ? 'html' : 'text'
+        htmlContent.value = email.value.html ?? ''
+        plainText.value = email.value.body ?? ''
         eventName.value = email.value.event_name ?? ''
         filterMode.value = email.value.filter_mode === 'or' ? 'or' : 'and'
         approvalBorder.value = email.value.approval_border ?? 3
@@ -326,6 +366,12 @@ const save = async () => {
         addMessage('error', 'イベントを選択してください')
         return
     }
+    // HTML形式でも本文(Slack表示・fallback用平文)は必須。Quillの平文をそのまま使う
+    const plainBody = format.value === 'html' ? plainText.value : bodyText.value
+    if (!plainBody.trim()) {
+        addMessage('error', '本文の平文が必要です(HTML入力が空です)')
+        return
+    }
     saving.value = true
     try {
         const updated = await $fetch<Email>('/api/email-save', {
@@ -334,7 +380,8 @@ const save = async () => {
                 tenant_id,
                 email_id,
                 subject: subject.value,
-                body: bodyText.value,
+                body: plainBody,
+                html: format.value === 'html' ? htmlContent.value : null,
                 event_name: eventName.value,
                 event_filter: buildFilter(),
                 filter_mode: filterMode.value,
@@ -343,6 +390,8 @@ const save = async () => {
             }
         })
         email.value = updated
+        htmlContent.value = updated.html ?? ''
+        plainText.value = updated.body ?? ''
         addMessage('success', '保存しました。Slackの承認もリセットされました。')
     } catch (e: any) {
         addMessage('error', `保存に失敗しました: ${e?.data?.message ?? e?.message ?? ''}`)
@@ -357,6 +406,7 @@ const requestPreview = async () => {
         target_info: string | null
         subject: string
         body: string
+        html: string | null
     }>('/api/email-preview', {
         method: 'POST',
         body: {
@@ -365,7 +415,8 @@ const requestPreview = async () => {
             filter: buildFilter(),
             filter_mode: filterMode.value,
             subject: subject.value,
-            body: bodyText.value
+            body: format.value === 'html' ? plainText.value : bodyText.value,
+            html: format.value === 'html' ? htmlContent.value : ''
         }
     })
 }
@@ -377,6 +428,7 @@ const openPreview = async () => {
         targetCount.value = res.count
         previewSubject.value = res.subject
         previewBody.value = res.body
+        previewHtml.value = res.html ?? null
         previewTargetInfo.value = eventName.value ? res.target_info : undefined
         previewDialog.value = true
     } catch (e: any) {
@@ -449,5 +501,13 @@ onMounted(load)
     padding: 8px;
     font-size: 0.875rem;
     margin: 0;
+}
+
+.mail-preview-frame {
+    width: 100%;
+    min-height: 320px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 6px;
+    background: #fff;
 }
 </style>

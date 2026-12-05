@@ -1,0 +1,79 @@
+/**
+ * HTMLメール用の共通ヘルパ
+ *
+ * - htmlEscape: 宛先埋め込み値をHTML本文に差し込むときの最小エスケープ
+ * - parseEmbededHtml: parseEmbededのHTML版(置換値をエスケープ)
+ * - normalizeQuillHtml: Quill出力をメールクライアント向けにインラインstyleへ正規化
+ */
+
+/** HTML特殊文字のエスケープ(& < > ") */
+export const htmlEscape = (value: string): string => {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+}
+
+/**
+ * 埋め込み文字列をパースする(HTML版)。
+ * テキスト版(parseEmbeded)と同じマーカー構文だが、置換値をHTMLエスケープする。
+ * 置換できないマーカーはそのまま表示する(テキスト版と同じ挙動)。
+ */
+export const parseEmbededHtml = (html: string, vars: any): string => {
+    const replace = (_m: string, key: string) =>
+        vars[key] !== undefined ? htmlEscape(String(vars[key])) : _m
+    return html
+        .replace(/\(\(\(\s*(.*?)\s*\)\)\)/g, replace)
+        .replace(/（（（\s*(.*?)\s*）））/g, replace)
+}
+
+/** Quillのクラス書式をインラインstyleへ変換する(Gmail等はclass/styleブロックを除去するため) */
+const qlClassStyles: Record<string, string> = {
+    'ql-align-left': 'text-align: left',
+    'ql-align-center': 'text-align: center',
+    'ql-align-right': 'text-align: right',
+    'ql-align-justify': 'text-align: justify',
+    'ql-indent-1': 'margin-left: 1em',
+    'ql-indent-2': 'margin-left: 2em',
+    'ql-indent-3': 'margin-left: 3em',
+    'ql-indent-4': 'margin-left: 4em',
+    'ql-indent-5': 'margin-left: 5em',
+    'ql-indent-6': 'margin-left: 6em',
+    'ql-indent-7': 'margin-left: 7em',
+    'ql-indent-8': 'margin-left: 8em',
+    'ql-strike': 'text-decoration: line-through',
+    'ql-underline': 'text-decoration: underline',
+}
+
+/**
+ * Quill出力(html)をメール-safeに正規化する。
+ * - <script>除去(防御的。QuillのdangerouslyPasteHTMLでも除去される)
+ * - ql-* クラスをインラインstyleへ変換
+ * 制限: 同一要素に既存style(例: color)とql-*クラスが併記された場合、
+ * 変換後のstyle属性が重複する(メールクライアントは最初のstyleを優先)。
+ * 実用上はQuillのcolorは稀なので許容する。
+ */
+export const normalizeQuillHtml = (html: string | null | undefined): string => {
+    if (!html) return ''
+    let out = html.replace(/<script[\s\S]*?<\/script>/gi, '')
+    out = out.replace(/class="([^"]*)"/g, (_m, cls: string) => {
+        const styles: string[] = []
+        const rest: string[] = []
+        for (const c of cls.split(/\s+/)) {
+            if (!c) continue
+            const style = qlClassStyles[c]
+            if (style) styles.push(style)
+            else rest.push(c)
+        }
+        if (styles.length === 0) return _m
+        const styleAttr = ` style="${styles.join('; ')}"`
+        return rest.length > 0 ? `class="${rest.join(' ')}"${styleAttr}` : styleAttr.trimStart()
+    })
+    // 空class/style属性の掃除
+    out = out.replace(/\s*class=""\s*/g, ' ').replace(/\s*style=""\s*/g, ' ')
+    return out
+}
+
+/** HTML本文のサイズ上限(文字数)。Quill編集現実的な範囲+DB負荷考慮(無料プラン) */
+export const MAX_HTML_CHARS = 50_000

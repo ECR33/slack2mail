@@ -53,6 +53,7 @@ export type Database = {
           event_filter: Json | null
           event_name: string | null
           filter_mode: string
+          html: string | null
           mail_account_id: string | null
           mail_account_name: string | null
           num_of_received: number | null
@@ -83,6 +84,7 @@ export type Database = {
           event_filter?: Json | null
           event_name?: string | null
           filter_mode?: string | null
+          html?: string | null
           mail_account_id?: string | null
           mail_account_name?: string | null
           num_of_received?: number | null
@@ -113,6 +115,7 @@ export type Database = {
           event_filter?: Json | null
           event_name?: string | null
           filter_mode?: string | null
+          html?: string | null
           mail_account_id?: string | null
           mail_account_name?: string | null
           num_of_received?: number | null

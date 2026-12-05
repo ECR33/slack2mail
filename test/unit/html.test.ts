@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest'
+import { simpleParser } from 'mailparser'
+import { htmlEscape, parseEmbededHtml, normalizeQuillHtml } from '../../shared/utils/html'
+import { createRawMessage, getMessageId, getTrailerLinkHtml } from '../../shared/utils/mailutilsr'
+
+describe('HTMLメールヘルパ', () => {
+    it('htmlEscape: 特殊文字をエスケープ', () => {
+        expect(htmlEscape('a<b>c&d"e')).toBe('a&lt;b&gt;c&amp;d&quot;e')
+        expect(htmlEscape('plain')).toBe('plain')
+    })
+
+    it('parseEmbededHtml: 置換値をエスケープ、未解決マーカーはそのまま', () => {
+        expect(parseEmbededHtml('名前: ((( name )))', { name: '<Kento>&"S"' })).toBe('名前: &lt;Kento&gt;&amp;&quot;S&quot;')
+        expect(parseEmbededHtml('((( missing )))', {})).toBe('((( missing )))')
+        expect(parseEmbededHtml('（（（ name ）））', { name: 'A&B' })).toBe('A&amp;B')
+    })
+
+    it('normalizeQuillHtml: qlクラスをインラインstyle化、script除去', () => {
+        expect(normalizeQuillHtml('<div class="ql-align-center">x</div>'))
+            .toBe('<div style="text-align: center">x</div>')
+        expect(normalizeQuillHtml('<span class="ql-strike">y</span>'))
+            .toBe('<span style="text-decoration: line-through">y</span>')
+        expect(normalizeQuillHtml('<div class="ql-indent-2">z</div>'))
+            .toBe('<div style="margin-left: 2em">z</div>')
+        expect(normalizeQuillHtml('<script>alert(1)</script><p>ok</p>')).toBe('<p>ok</p>')
+        // Quill標準のstrong/emはそのまま
+        expect(normalizeQuillHtml('<strong>x</strong>')).toBe('<strong>x</strong>')
+        expect(normalizeQuillHtml(null)).toBe('')
+        expect(normalizeQuillHtml('')).toBe('')
+    })
+
+    it('getTrailerLinkHtml: anchorリンクを含む', () => {
+        const t = getTrailerLinkHtml('https://app.example.org', 'abc123')
+        expect(t).toContain('<a href="https://app.example.org/received?id=abc123"')
+        expect(t).toContain('受信確認')
+    })
+})
+
+describe('HTMLメールRFC822(MailComposer)', () => {
+    it('text+htmlでmultipart/alternativeが生成される', async () => {
+        const raw = await createRawMessage({
+            from: '"sender" <sender@example.com>',
+            to: 'user@example.com',
+            subject: 'HTMLテスト',
+            text: '平文本文',
+            html: '<p>HTML本文 <strong>太字</strong></p>',
+            replyTo: 'sender@example.com'
+        })
+        expect(raw.toString()).toContain('multipart/alternative')
+
+        const parsed = await simpleParser(raw)
+        expect(parsed.text).toContain('平文本文')
+        expect(parsed.html).toContain('<strong>太字</strong>')
+
+        const messageId = await getMessageId(raw)
+        expect(messageId).not.toEqual('')
+    })
+})

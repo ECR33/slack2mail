@@ -9,6 +9,7 @@ import { DateTime } from 'luxon'
 import { requireEmailAccess } from '../utils/email-access'
 import { syncEmailSlackMessage } from '#shared/utils/slack'
 import { getTargetCount } from '#shared/utils/supabase'
+import { normalizeQuillHtml, MAX_HTML_CHARS } from '#shared/utils/html'
 
 export default defineEventHandler(async event => {
     const body = await readBody(event)
@@ -18,8 +19,17 @@ export default defineEventHandler(async event => {
     const text = typeof body?.body === 'string' ? body.body : ''
     const eventName = typeof body?.event_name === 'string' ? body.event_name : ''
     if (!subject.trim()) throw createError({ statusCode: 400, message: '件名が必要です' })
-    if (!text.trim()) throw createError({ statusCode: 400, message: '本文が必要です' })
+    if (!text.trim()) throw createError({ statusCode: 400, message: '本文(Slack表示・fallback用テキスト)が必要です' })
     if (!eventName.trim()) throw createError({ statusCode: 400, message: 'イベントを選択してください' })
+
+    // HTML本文: Quill出力をインラインstyleへ正規化して保存。null/空はテキストのみメール
+    let html: string | null = null
+    if (typeof body?.html === 'string' && body.html.trim()) {
+        html = normalizeQuillHtml(body.html)
+        if (html.length > MAX_HTML_CHARS) {
+            throw createError({ statusCode: 400, message: `HTML本文が長すぎます(${MAX_HTML_CHARS}文字まで)` })
+        }
+    }
 
     // event_filter: [{column_name, column_value}] に正規化(不正要素は除外)
     const filter = Array.isArray(body?.event_filter)
@@ -50,6 +60,7 @@ export default defineEventHandler(async event => {
         .update({
             subject,
             body: text,
+            html,
             event_name: eventName,
             event_filter: filter,
             filter_mode: filterMode,

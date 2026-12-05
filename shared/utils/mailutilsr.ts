@@ -7,6 +7,7 @@ import { PostgrestError } from '@supabase/supabase-js'
 import { DateTime } from 'luxon'
 import type { Email, EmailInsert, EmailUpdate, SentEmailInsert } from '#shared/types'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport'
+import { htmlEscape } from './html'
 
 /**
  * IMAPを操作するクライアントを作成する
@@ -24,6 +25,8 @@ export type MailMessage = {
     to: string
     subject: string
     text: string
+    /** HTML本文。指定するとtextとhtmlのmultipart/alternativeとして送信される(textはfallback) */
+    html?: string
     replyTo: string
     /** MailComposerのattachments(MIMEのmultipart/mixedパートとして本文後に追加される) */
     attachments?: MailAttachment[]
@@ -123,6 +126,17 @@ export const getMessageId = async (rawMessageBuffer: Buffer<ArrayBufferLike>) =>
  */
 export const getTrailerLink = (app_url: string, event_mail_id: string) => {
     return `\n\n\n※受信確認\n　メールを受信されたら以下のリンクをクリックしてください。\n　${app_url}/received?id=${event_mail_id}`
+}
+
+/**
+ * メールの受信確認用リンクをHTML形式で作成する(HTMLメール本文末尾に追記)
+ * @param app_url
+ * @param event_mail_id ULID (12桁のユニークID), tracking_token
+ * @returns
+ */
+export const getTrailerLinkHtml = (app_url: string, event_mail_id: string) => {
+    const url = htmlEscape(`${app_url}/received?id=${event_mail_id}`)
+    return `\n<br><br>※受信確認<br>メールを受信されたら以下のリンクをクリックしてください。<br><a href="${url}">${url}</a>`
 }
 
 /**
