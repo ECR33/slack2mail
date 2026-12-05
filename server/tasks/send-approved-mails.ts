@@ -2,8 +2,10 @@ import { defineTask } from 'nitropack/runtime'
 import { createClient } from '@supabase/supabase-js'
 import { DateTime } from 'luxon'
 import { getSlackChatMessage, getSlackOauthTokenByTenantId } from '#shared/utils/slack'
+import { getTenantSlug } from '#shared/utils/supabase'
 import { WebClient } from '@slack/web-api'
 import { parseEmbeded } from '#shared/utils'
+import { parseAttachmentMetas, ATTACHMENT_BUCKET } from '#shared/utils/attachments'
 import {
     appendMessage, getSentFolder, createRawMessage, getMessageId, getEmailClients,
     getTrailerLink, getNumberOfSent, getEmails, resolveEmailTargets, updateSentEmail,
@@ -11,7 +13,8 @@ import {
     expandEmailTargets,
     getWaitingEmails,
     updateEmail,
-    getTimeoutEmails
+    getTimeoutEmails,
+    type MailAttachment
 } from '#shared/utils/mailutilsr'
 import type { Database } from '~/types/database.types'
 import { SentEmail } from '~~/shared/types'
@@ -52,6 +55,30 @@ export default defineTask({
                 continue
             }
 
+            // 添付をメール単位で1回ダウンロードする(宛先間でBufferを共有)。
+            // ダウンロード失敗はこのメール全体をスキップ。ステータスは変わらないため次回再試行される。
+            let attachments: MailAttachment[] = []
+            const attachmentMetas = parseAttachmentMetas(email.attachments)
+            if (attachmentMetas.length > 0) {
+                try {
+                    for (const meta of attachmentMetas) {
+                        const { data, error } = await supabase.storage.from(ATTACHMENT_BUCKET).download(meta.path)
+                        if (error || !data) {
+                            throw new Error(`添付 '${meta.filename}' のダウンロード失敗: ${error?.message ?? 'data is null'}`)
+                        }
+                        attachments.push({
+                            filename: meta.filename,
+                            content: Buffer.from(await data.arrayBuffer()),
+                            contentType: meta.mimetype
+                        })
+                    }
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error)
+                    console.error('添付ダウンロード失敗のためこのメールの送信をスキップ', message, email.email_id)
+                    continue
+                }
+            }
+
             try {
                 let num_of_target = email.num_of_target // 従来はemail.num_of_targetで判定していたが、expandすると値が変わるため
                 // email 展開
@@ -85,6 +112,9 @@ export default defineTask({
                     // Slack Web Client (メールごとにSlack Workspaceが異なる)
                     const slackOauthToken = await getSlackOauthTokenByTenantId(email.tenant_id, supabase)
                     const web = new WebClient(slackOauthToken)
+                    const app_url = process.env.NUXT_PUBLIC_APP_URL ?? ""
+                    const slug = await getTenantSlug(email.tenant_id, supabase)
+                    const edit_url = slug ? `${app_url}/${slug}/email/${email.email_id}` : undefined
 
                     // メール用 準備 (メールごとに送信アカウント/サーバが異なる)
                     const { transporter, imapClient, sender_mail_addr, sender_name } =
@@ -111,13 +141,16 @@ export default defineTask({
 
                         const mail_name = sender_name ?? 'slack2mail'
                         const fromHeader = `"${mail_name}" <${sender_mail_addr}>`
-                        const app_url = process.env.NUXT_PUBLIC_APP_URL ?? ""
                         const mailMessage = {
                             from: fromHeader,
                             to: recipient.event_email_addr!,
                             subject: parseEmbeded(email.subject, recipient.embeded_values),
                             text: parseEmbeded(email.body, recipient.embeded_values) + getTrailerLink(app_url, recipient.tracking_token),
                             replyTo: sender_mail_addr,
+                            // 添付はMailComposerがmultipart/mixedパートとして本文後に追加する。
+                            // rawMessageBufferはSMTP送信とIMAP Sent書込みの両方に使われるため、
+                            // 送信メール・Sentフォルダコピーの両方に添付が入る。
+                            attachments,
                         }
 
                         // 送信前に送信中(sending)にステータスを変更する
@@ -206,7 +239,7 @@ export default defineTask({
 
                     // Slackへ結果書込み
                     try {
-                        const content = getSlackChatMessage(statusData)
+                        const content = getSlackChatMessage(statusData, null, edit_url)
                         await web.chat.update(content)
                     } catch (error) {
                         const message = error instanceof Error ? error.message : String(error)

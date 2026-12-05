@@ -43,7 +43,7 @@ export type Database = {
           approval_count: number
           approval_thread_ts: string
           approved_by: string[] | null
-          attachments: string[] | null
+          attachments: Json | null
           body: string | null
           created_at: string
           created_by: string | null
@@ -73,7 +73,7 @@ export type Database = {
           approval_count?: number
           approval_thread_ts: string
           approved_by?: string[] | null
-          attachments?: string[] | null
+          attachments?: Json | null
           body?: string | null
           created_at?: string
           created_by?: string | null
@@ -103,7 +103,7 @@ export type Database = {
           approval_count?: number
           approval_thread_ts?: string
           approved_by?: string[] | null
-          attachments?: string[] | null
+          attachments?: Json | null
           body?: string | null
           created_at?: string
           created_by?: string | null

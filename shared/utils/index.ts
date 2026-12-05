@@ -326,28 +326,8 @@ export const readMembersSheet = async (config: MembersSheetConfig, googleSpreads
 }
 
 
-// Slackインタフェース用
-
-export interface emails {
-    subject: string
-    body: string
-    event_name: string
-    event_filter: Array<EventFilter>
-    status: string
-    approval_count: number
-    approval_border: number
-    approved_by: string[]
-    attachments: Buffer
-    created_by: string
-    created_at: Date
-    team_id: string
-    approval_channel: string
-    approval_thread_ts: string
-    schedule: Date
-    sent_at: Date
-    num_of_received: number
-    num_of_sent: number
-}
+// Slackインタフェース用の email 型は shared/types(database.types由来)と
+// shared/utils/attachments.ts(AttachmentMeta)に統合されたため削除した。
 
 
 // テスト用export

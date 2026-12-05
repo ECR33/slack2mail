@@ -453,6 +453,21 @@ export const getTenantInfoByTenantId = async (tenantId: string, supabase: Supaba
 }
 
 /**
+ * テナントのslugを取得する(Web URLの /[tenant]/... 導線用)
+ * @param tenantId
+ * @param supabase
+ * @returns slug (見つからなければnull)
+ */
+export const getTenantSlug = async (tenantId: string, supabase: SupabaseClient): Promise<string | null> => {
+    const { data, error } = await supabase.from('tenants').select('slug').eq('tenant_id', tenantId).maybeSingle()
+    if (error) {
+        console.error('getTenantSlug: テナントslug取得失敗', error.message, tenantId)
+        return null
+    }
+    return data?.slug ?? null
+}
+
+/**
  * イベントから検索条件に一致する例として1レコード取得する
  * (件名・本文プレビュー用。RPC get_sample_event_target: AND/OR条件・属性欠落不一致扱い)
  * 

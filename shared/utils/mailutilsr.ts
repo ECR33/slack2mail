@@ -25,6 +25,14 @@ export type MailMessage = {
     subject: string
     text: string
     replyTo: string
+    /** MailComposerのattachments(MIMEのmultipart/mixedパートとして本文後に追加される) */
+    attachments?: MailAttachment[]
+}
+
+export type MailAttachment = {
+    filename: string
+    content: Buffer
+    contentType?: string
 }
 
 

@@ -1,8 +1,11 @@
 import { DateTime } from 'luxon'
 import crypto from 'crypto'
+import { WebClient } from '@slack/web-api'
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FilterJson } from './mailutilsr';
 import type { InputBlock, InputBlockElement, MultiStaticSelect, PlainTextOption, RichTextBlock, SectionBlock, ActionsBlock, DateTimepicker } from '@slack/types'
+import { parseAttachmentMetas, formatSize } from './attachments'
+import { getTenantSlug } from './supabase'
 
 /**
  * Slack Signature を検証する。
@@ -124,7 +127,8 @@ export const getSlackViewValues = (payloadStr: string | any, _email: Email | nul
         approval_count: 0,
         approval_border: parseInt(values.approve_count.select_action.selected_option.value),
         approved_by: [],
-        attachments: null,
+        // 添付はSlackモーダルでは編集できないため、編集時はDBの既存値を保持する(Web UIで編集)
+        attachments: _email?.attachments ?? null,
         created_by: _email?.created_by ?? payload.user.id ?? "",
         created_at: _email?.created_at ?? DateTime.now().toISO(),
         team_id: _email?.team_id ?? payload.team.id ?? "",
@@ -1146,11 +1150,12 @@ const createReceipientsField = (email: Email) => {
 
 /**
  * メール保存後にチャットとして投稿するメッセージ
- * @param email 
+ * @param email
  * @param target_count 現在の送信対象件数(保存・確認時などに計算して渡す)。未指定なら表示しない
- * @returns 
+ * @param edit_url Web編集ページのURL。未指定ならリンクを表示しない
+ * @returns
  */
-export const getSlackChatMessage = (email: Email, target_count: number | null = null) => {
+export const getSlackChatMessage = (email: Email, target_count: number | null = null, edit_url?: string) => {
 
     const blocks = []
     blocks.push(createMailTitle(email))
@@ -1168,6 +1173,31 @@ export const getSlackChatMessage = (email: Email, target_count: number | null = 
             text: {
                 type: "mrkdwn",
                 text: `*対象人数*: ${target_count}人`
+            }
+        })
+    }
+
+    // 添付ファイル一覧(本体はSupabase Storage。Web UIでのみ追加/削除できる)
+    const attachments = parseAttachmentMetas(email.attachments)
+    if (attachments.length > 0) {
+        blocks.push({
+            type: "section",
+            block_id: "attachments",
+            text: {
+                type: "mrkdwn",
+                text: `:paperclip:添付(${attachments.length}): ${attachments.map(a => `${a.filename} (${formatSize(a.size)})`).join(', ')}`
+            }
+        })
+    }
+
+    // Web編集への案内(添付の追加・削除はWeb UIで行う)
+    if (edit_url) {
+        blocks.push({
+            type: "section",
+            block_id: "web_edit",
+            text: {
+                type: "mrkdwn",
+                text: `<${edit_url}|:desktop_computer: Webで編集>(添付の追加・削除はWebで行えます)`
             }
         })
     }
@@ -1226,8 +1256,31 @@ export const getSlackChatMessage = (email: Email, target_count: number | null = 
     }
 }
 
-// Slack Oauth Token ============
+/**
+ * Web編集(保存・添付変更)後にSlackの承認スレッドメッセージを再描画する。
+ * 失敗しても例外を投げない(操作自体は成功済みのため)。
+ * @param email 更新後のemailレコード
+ * @param supabase service_role client(bot_token取得用)
+ * @param app_url アプリの公開URL
+ * @param target_count 送信対象件数。nullなら表示しない
+ * @returns 更新できたかどうか
+ */
+export const syncEmailSlackMessage = async (email: Email, supabase: SupabaseClient, app_url: string, target_count: number | null = null): Promise<boolean> => {
+    try {
+        const bot_token = await getSlackOauthTokenByTenantId(email.tenant_id, supabase)
+        const web = new WebClient(bot_token)
+        const slug = await getTenantSlug(email.tenant_id, supabase)
+        const edit_url = slug ? `${app_url}/${slug}/email/${email.email_id}` : undefined
+        await web.chat.update(getSlackChatMessage(email, target_count, edit_url))
+        return true
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.error('syncEmailSlackMessage: Slackスレッド更新失敗', message, email.email_id)
+        return false
+    }
+}
 
+// Slack Oauth Token ============
 /**
  * Slack Oauth Token を取得する。
  * tenant_idからbot_tokeを取得する

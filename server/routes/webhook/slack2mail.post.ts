@@ -7,7 +7,7 @@
  */
 import { WebClient } from '@slack/web-api'
 import { checkSlackSignature, getMetaData, getSlackView, getSlackViewValues, getSlackPreviewView, getSlackCountView, setMetaData, getSlackOauthTokenByTeamId, getEvetnFilter, type FilterMode } from '#shared/utils/slack'
-import { getEmail, getEmailByTs, getReceipientGroupMenuData, getEmbededVarNames, saveEmail, getSampleEventData, getTargetCount } from '#shared/utils/supabase'
+import { getEmail, getEmailByTs, getReceipientGroupMenuData, getEmbededVarNames, saveEmail, getSampleEventData, getTargetCount, getEventNames, getTenantSlug } from '#shared/utils/supabase'
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { DateTime } from 'luxon'
 import type { Database } from '~/types/database.types'
@@ -63,6 +63,12 @@ export default defineEventHandler(async (event) => {
         return false
     }
     const tenant_id = slackOauthTokens.tenant_id
+
+    // Web編集ページへのリンク用(承認チャットに表示)
+    const tenantSlug = await getTenantSlug(tenant_id, supabase)
+    const appUrl = config.public.appUrl
+    const webEditUrl = (emailId: string | null) =>
+        (tenantSlug && emailId) ? `${appUrl}/${tenantSlug}/email/${emailId}` : undefined
 
     // Slack WebClient作成
     const web = new WebClient(slackOauthTokens.bot_token)
@@ -195,7 +201,7 @@ export default defineEventHandler(async (event) => {
                         email.approved_by = []
                         await saveEmail(email, supabase)
                         const targetCount = await getTargetCount(tenant_id, email.event_name ?? '', email.event_filter, email.filter_mode ?? 'and', supabase)
-                        const content = getSlackChatMessage(email, targetCount)
+                        const content = getSlackChatMessage(email, targetCount, webEditUrl(email_id))
                         const result = await web.chat.update(content)
                     } else if (action_id == 'approve') {
                         // 確認ボタン押下
@@ -224,7 +230,7 @@ export default defineEventHandler(async (event) => {
                                 }
                             }
                             await saveEmail(email, supabase)
-                            const content = getSlackChatMessage(email)
+                            const content = getSlackChatMessage(email, null, webEditUrl(email_id))
                             const result = await web.chat.update(content)
                         } else {
                             // 既に確認済みのユーザで、更に確認
@@ -268,7 +274,7 @@ export default defineEventHandler(async (event) => {
                 }
                 const db_email = await saveEmail(mail, supabase)
                 const targetCount = await getTargetCount(tenant_id, db_email.event_name ?? '', db_email.event_filter, db_email.filter_mode ?? 'and', supabase)
-                const content = getSlackChatMessage(db_email, targetCount)
+                const content = getSlackChatMessage(db_email, targetCount, webEditUrl(db_email.email_id))
                 console.info('content', JSON.stringify(content,null,2))
                 if (db_email.approval_thread_ts) {
                     // 修正
