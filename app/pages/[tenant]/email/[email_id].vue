@@ -1,41 +1,105 @@
 <template>
-    <v-container>
-        <v-alert v-if="message" :type="messageType" class="mb-4">{{ message }}</v-alert>
+    <h1>メール編集 <v-chip class="ml-2" :color="statusColor" size="small">{{ email?.status ?? '読み込み中' }}</v-chip></h1>
 
-        <div v-if="!email">
-            <v-row>
-                <v-col cols="12">
-                    <h2>メール編集</h2>
-                    <p v-if="loading">読み込み中...</p>
-                    <p v-else>メールが見つかりませんでした。</p>
-                </v-col>
-            </v-row>
-        </div>
+    <v-row>
+        <v-col>
+            <v-expansion-panels>
+                <v-expansion-panel title="解説">
+                    <template v-slot:text>
+                        この画面ではメールの件名・本文・宛先条件・送信予定・確認者数・添付ファイルを編集できます。<br>
+                        保存すると内容が変わったため<b>承認はリセットされます</b>(Slackの「編集」と同じ動き)。<br>
+                        添付ファイルの追加・削除はWebでのみ可能です(SlackモーダルにはアップロードUIがありません)。<br>
+                        「プレビュー」は宛先条件に一致する1件のレコードで埋込み文字((( 変数名 )))を解決した結果を表示します。
+                    </template>
+                </v-expansion-panel>
+            </v-expansion-panels>
+        </v-col>
+    </v-row>
 
-        <v-row v-else>
+    <v-row>
+        <v-col>
+            <v-progress-linear :indeterminate="loading"></v-progress-linear>
+        </v-col>
+    </v-row>
+
+    <div v-if="!email && !loading">
+        <v-row>
+            <v-col cols="12">メールが見つかりませんでした。</v-col>
+        </v-row>
+    </div>
+
+    <template v-else-if="email">
+        <h3>メール内容</h3>
+        <v-row>
             <v-col cols="12">
-                <h2>
-                    メール編集
-                    <v-chip class="ml-2" :color="statusColor" size="small">{{ email.status }}</v-chip>
-                </h2>
-                <div class="text-sm-grey-darken-2 mb-4">
-                    イベント: {{ email.event_name || '-' }} / 作成者: {{ email.created_by }}
-                    <div v-if="email.schedule">送信予定: {{ formatDate(email.schedule) }}</div>
-                    <div>確認者数条件: {{ email.approval_border }}人(現在 {{ email.approval_count }}人)</div>
-                    <div v-if="email.num_of_target">送信対象: {{ email.num_of_target }}人</div>
-                </div>
+                <v-text-field v-model="subject" label="件名" placeholder="メールの件名" variant="outlined"
+                    density="compact" hide-details :disabled="!editable" />
             </v-col>
-
             <v-col cols="12">
-                <v-text-field v-model="subject" label="件名" :disabled="!editable" variant="outlined" />
-                <v-textarea v-model="bodyText" label="本文" :rows="12" :disabled="!editable" variant="outlined" />
-                <p class="text-caption text-grey-darken-1">
-                    宛先条件・送信日時・確認者数の変更はSlackモーダル(「編集」ボタン)で行ってください。
-                </p>
+                <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined"
+                    density="compact" hide-details rows="12" :disabled="!editable" />
             </v-col>
+            <v-col v-if="embeddedVarNames.length > 0" cols="12">
+                <span class="text-caption text-grey-darken-1 mr-2">埋込み文字:</span>
+                <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1">((( {{ v }} )))</v-chip>
+            </v-col>
+        </v-row>
 
+        <h3>宛先条件</h3>
+        <v-row>
+            <v-col cols="12" sm="4">
+                <v-select v-model="eventName" label="イベント" :items="eventNames" variant="outlined"
+                    density="compact" hide-details :disabled="!editable" @update:model-value="onEventChange" />
+            </v-col>
+            <v-col v-if="recipientGroups.length > 0" cols="12" sm="4">
+                <v-select v-model="filterMode" label="宛先選択条件" :items="filterModeItems" item-title="name"
+                    item-value="value" variant="outlined" density="compact" hide-details :disabled="!editable" />
+            </v-col>
+            <v-col cols="12" sm="4">
+                <v-select v-model="approvalBorder" label="確認者数" :items="[5, 4, 3, 2, 1]" variant="outlined"
+                    density="compact" hide-details :disabled="!editable" />
+            </v-col>
+            <v-col v-for="group in recipientGroups" :key="group.column_name" cols="12" sm="6">
+                <v-select v-model="selectedFilters[group.column_name]" :label="group.column_name"
+                    :items="group.column_values.map(v => String(v))" multiple chips
+                    variant="outlined" density="compact" hide-details :disabled="!editable" />
+            </v-col>
+        </v-row>
+
+        <h3>送信予定</h3>
+        <v-row class="align-center">
+            <v-col cols="12" sm="4">
+                <v-select v-model="scheduleMode" label="送信予定" :items="scheduleModeItems" item-title="name"
+                    item-value="value" variant="outlined" density="compact" hide-details :disabled="!editable" />
+            </v-col>
+            <v-col v-if="scheduleMode === 'spec'" cols="12" sm="4">
+                <v-text-field v-model="scheduleLocal" label="日時" type="datetime-local" variant="outlined"
+                    density="compact" hide-details :disabled="!editable" />
+            </v-col>
+            <v-col cols="12" class="text-caption text-grey-darken-1">
+                「自動設定」は承認の5分後に送信されます(Slackと同じ)。
+            </v-col>
+        </v-row>
+
+        <h3>確認・送信</h3>
+        <v-row class="align-center">
+            <v-col cols="12" sm="auto">
+                <v-btn color="primary" variant="tonal" prepend-icon="mdi-eye-outline" :loading="previewing"
+                    @click="openPreview">プレビュー</v-btn>
+            </v-col>
+            <v-col cols="12" sm="auto">
+                <v-btn variant="tonal" prepend-icon="mdi-account-multiple-outline" :loading="counting"
+                    @click="showCount">送信対象件数: {{ targetCount ?? '-' }}</v-btn>
+            </v-col>
+            <v-col cols="12" sm="auto">
+                <v-btn v-if="editable" color="primary" :loading="saving" @click="save">保存(承認はリセットされます)</v-btn>
+                <v-btn v-else disabled>ステータス '{{ email.status }}' は編集できません</v-btn>
+            </v-col>
+        </v-row>
+
+        <h3>添付ファイル({{ attachments.length }}個)</h3>
+        <v-row>
             <v-col cols="12">
-                <h3>添付ファイル({{ attachments.length }}個)</h3>
                 <p class="text-caption text-grey-darken-1">
                     上限: 1ファイル {{ formatSize(MAX_ATTACHMENT_FILE_BYTES) }} / 合計 {{ formatSize(MAX_ATTACHMENT_TOTAL_BYTES) }} / {{ MAX_ATTACHMENT_COUNT }}個まで
                 </p>
@@ -60,20 +124,36 @@
                     </v-btn>
                 </div>
             </v-col>
-
-            <v-col cols="12">
-                <v-btn v-if="editable" color="primary" :loading="saving" @click="save">
-                    保存(承認はリセットされます)
-                </v-btn>
-                <v-btn v-else disabled>ステータス '{{ email.status }}' は編集できません</v-btn>
-            </v-col>
         </v-row>
-    </v-container>
+
+        <!-- プレビュー(Slackのプレビューモーダル相当) -->
+        <v-dialog max-width="600" v-model="previewDialog">
+            <v-card title="メールプレビュー">
+                <v-card-text>
+                    <div v-if="previewTargetInfo === null" class="mb-3 text-caption">
+                        検索条件に一致するレコードがありません(題名と本文はそのまま表示されています)
+                    </div>
+                    <div v-else-if="previewTargetInfo" class="mb-3 text-caption">
+                        検索条件に一致するレコードの例: {{ previewTargetInfo }}
+                    </div>
+                    <div class="text-subtitle-1 mb-2">{{ previewSubject }}</div>
+                    <pre class="mail-preview">{{ previewBody }}</pre>
+                </v-card-text>
+                <v-card-actions>
+                    <v-spacer></v-spacer>
+                    <v-btn @click="previewDialog = false">閉じる</v-btn>
+                </v-card-actions>
+            </v-card>
+        </v-dialog>
+
+        <v-snackbar-queue ref="snackbarQueue" v-model="snackbarMessages" :total-visible="5" closable></v-snackbar-queue>
+    </template>
 </template>
 
 <script setup lang="ts">
 import { DateTime } from 'luxon'
 import { parseAttachmentMetas, formatSize, MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES, MAX_ATTACHMENT_COUNT, type AttachmentMeta } from '#shared/utils/attachments'
+import { getEventNames, getReceipientGroupMenuData, getEmbededVarNames } from '#shared/utils/supabase'
 import type { Email } from '~~/shared/types'
 
 const route = useRoute()
@@ -86,13 +166,41 @@ const email_id = String(route.params.email_id ?? '')
 const email = ref<Email | null>(null)
 const subject = ref('')
 const bodyText = ref('')
+const eventName = ref('')
+const filterMode = ref<'and' | 'or'>('and')
+const approvalBorder = ref(3)
+const scheduleMode = ref<'auto' | 'spec'>('auto')
+const scheduleLocal = ref('')
+const selectedFilters = ref<Record<string, string[]>>({})
+
+const eventNames = ref<string[]>([])
+const recipientGroups = ref<{ column_name: string; column_values: string[] }[]>([])
+const embeddedVarNames = ref<string[]>([])
+
 const attachments = ref<AttachmentMeta[]>([])
 const loading = ref(true)
 const saving = ref(false)
 const uploading = ref(false)
-const message = ref('')
-const messageType = ref<'error' | 'success' | 'info'>('info')
+const previewing = ref(false)
+const counting = ref(false)
+const targetCount = ref<number | null>(null)
+const previewDialog = ref(false)
+const previewSubject = ref('')
+const previewBody = ref('')
+const previewTargetInfo = ref<string | null | undefined>(undefined)
 const fileInput = ref<HTMLInputElement | null>(null)
+
+const snackbarQueue = ref()
+const snackbarMessages = ref<{ text: string, color: string }[]>([])
+
+const filterModeItems = [
+    { name: 'すべての条件に一致 (AND)', value: 'and' },
+    { name: 'いずれかの条件に一致 (OR)', value: 'or' },
+]
+const scheduleModeItems = [
+    { name: '自動設定(確認5分後)', value: 'auto' },
+    { name: '指定の日時', value: 'spec' },
+]
 
 const editable = computed(() => !!email.value && ['pending', 'approved', 'aborted'].includes(email.value.status))
 
@@ -107,49 +215,186 @@ const statusColor = computed(() => {
     }
 })
 
-const formatDate = (iso: string) => DateTime.fromISO(iso).toFormat('yyyy/MM/dd HH:mm')
-
 const downloadUrl = (attachmentId: string) =>
     `/api/email-attachments/download?tenant_id=${encodeURIComponent(tenant_id)}&email_id=${encodeURIComponent(email_id)}&attachment_id=${encodeURIComponent(attachmentId)}`
 
-const notify = (text: string, type: 'error' | 'success' | 'info') => {
-    message.value = text
-    messageType.value = type
+const addMessage = (color: string, text: string) => {
+    snackbarMessages.value.push({ text, color })
+}
+
+/** selectedFilters(Record)を emails.event_filter形式([{column_name, column_value}])へ */
+const buildFilter = () => {
+    const flat: { column_name: string, column_value: string }[] = []
+    for (const [column_name, values] of Object.entries(selectedFilters.value)) {
+        for (const v of values ?? []) {
+            flat.push({ column_name, column_value: v })
+        }
+    }
+    return flat
+}
+
+/** emails.event_filterからselectedFiltersを再構築(SlackのgetEvetnFilterの逆変換) */
+const parseFilter = (raw: unknown): Record<string, string[]> => {
+    const grouped: Record<string, string[]> = {}
+    if (Array.isArray(raw)) {
+        for (const f of raw) {
+            if (f && typeof f.column_name === 'string' && typeof f.column_value === 'string') {
+                (grouped[f.column_name] ??= []).push(f.column_value)
+            }
+        }
+    }
+    return grouped
+}
+
+const loadGroups = async () => {
+    embeddedVarNames.value = (await getEmbededVarNames(tenant_id, eventName.value, supabase)) ?? []
+    recipientGroups.value = (await getReceipientGroupMenuData(tenant_id, eventName.value, supabase)) ?? []
+    // v-selectのv-modelキーを確保(選択済み値はselectedFiltersに残す)
+    for (const g of recipientGroups.value) {
+        if (!selectedFilters.value[g.column_name]) selectedFilters.value[g.column_name] = []
+    }
+}
+
+const onEventChange = async () => {
+    // イベントが変わると宛先グループ・埋込み変数が変わるため選択をリセット(Slackモーダルと同じ)
+    selectedFilters.value = {}
+    targetCount.value = null
+    try {
+        await loadGroups()
+    } catch (e: any) {
+        console.error('onEventChange: グループ取得失敗', e)
+        addMessage('error', '宛先グループの取得に失敗しました')
+    }
 }
 
 const load = async () => {
     loading.value = true
-    const { data, error } = await supabase
-        .from('emails')
-        .select()
-        .eq('tenant_id', tenant_id)
-        .eq('email_id', email_id)
-        .maybeSingle()
-    if (error) {
-        console.error('load email error', error.message)
-        email.value = null
-    } else {
+    try {
+        const { data, error } = await supabase
+            .from('emails')
+            .select()
+            .eq('tenant_id', tenant_id)
+            .eq('email_id', email_id)
+            .maybeSingle()
+        if (error) {
+            console.error('load email error', error.message)
+            email.value = null
+            return
+        }
         email.value = data as Email | null
-        subject.value = email.value?.subject ?? ''
-        bodyText.value = email.value?.body ?? ''
-        attachments.value = parseAttachmentMetas(email.value?.attachments)
+        if (!email.value) return
+
+        subject.value = email.value.subject ?? ''
+        bodyText.value = email.value.body ?? ''
+        eventName.value = email.value.event_name ?? ''
+        filterMode.value = email.value.filter_mode === 'or' ? 'or' : 'and'
+        approvalBorder.value = email.value.approval_border ?? 3
+        selectedFilters.value = parseFilter(email.value.event_filter)
+        if (email.value.schedule) {
+            scheduleMode.value = 'spec'
+            scheduleLocal.value = DateTime.fromISO(email.value.schedule).toFormat("yyyy-MM-dd'T'HH:mm")
+        } else {
+            scheduleMode.value = 'auto'
+            scheduleLocal.value = ''
+        }
+        attachments.value = parseAttachmentMetas(email.value.attachments)
+        targetCount.value = email.value.num_of_target ?? null
+
+        eventNames.value = await getEventNames(tenant_id, supabase)
+        if (eventName.value) {
+            await loadGroups()
+        }
+    } catch (e: any) {
+        console.error('load: 読み込み失敗', e)
+        addMessage('error', 'メールデータの読み込み中にエラーが発生しました')
+    } finally {
+        loading.value = false
     }
-    loading.value = false
+}
+
+/** 送信予定をISOへ(未指定はnull)。datetime-localのnaive値はローカルタイムゾーンとして解釈 */
+const buildSchedule = (): string | null => {
+    if (scheduleMode.value !== 'spec') return null
+    if (!scheduleLocal.value) return null
+    const parsed = DateTime.fromISO(scheduleLocal.value)
+    if (!parsed.isValid) return null
+    return parsed.toISO()
 }
 
 const save = async () => {
+    if (!eventName.value) {
+        addMessage('error', 'イベントを選択してください')
+        return
+    }
     saving.value = true
     try {
         const updated = await $fetch<Email>('/api/email-save', {
             method: 'POST',
-            body: { tenant_id, email_id, subject: subject.value, body: bodyText.value }
+            body: {
+                tenant_id,
+                email_id,
+                subject: subject.value,
+                body: bodyText.value,
+                event_name: eventName.value,
+                event_filter: buildFilter(),
+                filter_mode: filterMode.value,
+                schedule: buildSchedule(),
+                approval_border: approvalBorder.value
+            }
         })
         email.value = updated
-        notify('保存しました。Slackの承認もリセットされました。', 'success')
+        addMessage('success', '保存しました。Slackの承認もリセットされました。')
     } catch (e: any) {
-        notify(`保存に失敗しました: ${e?.data?.message ?? e?.message ?? ''}`, 'error')
+        addMessage('error', `保存に失敗しました: ${e?.data?.message ?? e?.message ?? ''}`)
     } finally {
         saving.value = false
+    }
+}
+
+const requestPreview = async () => {
+    return await $fetch<{
+        count: number
+        target_info: string | null
+        subject: string
+        body: string
+    }>('/api/email-preview', {
+        method: 'POST',
+        body: {
+            tenant_id,
+            event_name: eventName.value,
+            filter: buildFilter(),
+            filter_mode: filterMode.value,
+            subject: subject.value,
+            body: bodyText.value
+        }
+    })
+}
+
+const openPreview = async () => {
+    previewing.value = true
+    try {
+        const res = await requestPreview()
+        targetCount.value = res.count
+        previewSubject.value = res.subject
+        previewBody.value = res.body
+        previewTargetInfo.value = eventName.value ? res.target_info : undefined
+        previewDialog.value = true
+    } catch (e: any) {
+        addMessage('error', `プレビューに失敗しました: ${e?.data?.message ?? e?.message ?? ''}`)
+    } finally {
+        previewing.value = false
+    }
+}
+
+const showCount = async () => {
+    counting.value = true
+    try {
+        const res = await requestPreview()
+        targetCount.value = res.count
+    } catch (e: any) {
+        addMessage('error', `件数取得に失敗しました: ${e?.data?.message ?? e?.message ?? ''}`)
+    } finally {
+        counting.value = false
     }
 }
 
@@ -169,9 +414,9 @@ const uploadAttachment = async (e: Event) => {
         })
         attachments.value = res.attachments
         await load() // 承認リセット後のステータスを反映
-        notify(`添付 '${file.name}' を追加しました。`, 'success')
+        addMessage('success', `添付 '${file.name}' を追加しました。`)
     } catch (err: any) {
-        notify(`添付の追加に失敗しました: ${err?.data?.message ?? err?.message ?? ''}`, 'error')
+        addMessage('error', `添付の追加に失敗しました: ${err?.data?.message ?? err?.message ?? ''}`)
     } finally {
         uploading.value = false
         input.value = ''
@@ -186,11 +431,23 @@ const removeAttachment = async (attachmentId: string) => {
         })
         attachments.value = res.attachments
         await load()
-        notify('添付を削除しました。', 'success')
+        addMessage('success', '添付を削除しました。')
     } catch (err: any) {
-        notify(`添付の削除に失敗しました: ${err?.data?.message ?? err?.message ?? ''}`, 'error')
+        addMessage('error', `添付の削除に失敗しました: ${err?.data?.message ?? err?.message ?? ''}`)
     }
 }
 
 onMounted(load)
 </script>
+
+<style scoped>
+.mail-preview {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: rgba(128, 128, 128, 0.12);
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 0.875rem;
+    margin: 0;
+}
+</style>

@@ -1,14 +1,14 @@
 /**
  * POST /api/email-save
  *
- * Web UIからメールの件名・本文を保存する。
+ * Web UIからメールを保存する(件名・本文・イベント・宛先条件・送信予定・確認者数)。
  * 内容変更のため承認はリセットされる(Slackモーダルのview_submissionと同じ挙動)。
- * 宛先条件・送信予定・確認者数の変更はSlackモーダル側で行う(ここでは変更しない)。
  * 保存後、Slack承認スレッドを再描画する。
  */
 import { DateTime } from 'luxon'
 import { requireEmailAccess } from '../utils/email-access'
 import { syncEmailSlackMessage } from '#shared/utils/slack'
+import { getTargetCount } from '#shared/utils/supabase'
 
 export default defineEventHandler(async event => {
     const body = await readBody(event)
@@ -16,8 +16,30 @@ export default defineEventHandler(async event => {
     const emailId = body?.email_id ?? ''
     const subject = typeof body?.subject === 'string' ? body.subject : ''
     const text = typeof body?.body === 'string' ? body.body : ''
+    const eventName = typeof body?.event_name === 'string' ? body.event_name : ''
     if (!subject.trim()) throw createError({ statusCode: 400, message: '件名が必要です' })
     if (!text.trim()) throw createError({ statusCode: 400, message: '本文が必要です' })
+    if (!eventName.trim()) throw createError({ statusCode: 400, message: 'イベントを選択してください' })
+
+    // event_filter: [{column_name, column_value}] に正規化(不正要素は除外)
+    const filter = Array.isArray(body?.event_filter)
+        ? body.event_filter.filter(f => f && typeof f.column_name === 'string' && typeof f.column_value === 'string')
+        : []
+    const filterMode = body?.filter_mode === 'or' ? 'or' : 'and'
+
+    // schedule: ISO文字列またはnull('自動設定'はnull。承認時にSlack確認で+5分設定される)
+    let schedule: string | null = null
+    if (body?.schedule) {
+        const parsed = DateTime.fromISO(String(body.schedule))
+        if (!parsed.isValid) throw createError({ statusCode: 400, message: '送信日時が不正です' })
+        schedule = parsed.toISO()
+    }
+
+    // approval_border: 1..5(Slackモーダルの選択肢と同じ)
+    const approvalBorder = Number(body?.approval_border ?? 3)
+    if (!Number.isInteger(approvalBorder) || approvalBorder < 1 || approvalBorder > 5) {
+        throw createError({ statusCode: 400, message: '確認者数は1〜5の整数です' })
+    }
 
     const { user, email, userClient, adminClient } = await requireEmailAccess(event, tenantId, emailId, true)
 
@@ -28,6 +50,11 @@ export default defineEventHandler(async event => {
         .update({
             subject,
             body: text,
+            event_name: eventName,
+            event_filter: filter,
+            filter_mode: filterMode,
+            schedule,
+            approval_border: approvalBorder,
             status: 'pending',
             approval_count: 0,
             approved_by: [],
@@ -42,9 +69,15 @@ export default defineEventHandler(async event => {
         throw createError({ statusCode: 500, message: 'メールの保存に失敗しました' })
     }
 
-    // Slack承認スレッドを再描画(失敗しても保存自体は成功済み)
+    // Slack承認スレッドを再描画(件数も再計算して表示。失敗しても保存自体は成功済み)
     const appUrl = useRuntimeConfig(event).public.appUrl as string
-    await syncEmailSlackMessage(updated as any, adminClient, appUrl)
+    let targetCount: number | null = null
+    try {
+        targetCount = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
+    } catch (e) {
+        console.warn('email-save: 対象件数計算失敗(表示なしで続行)', e)
+    }
+    await syncEmailSlackMessage(updated as any, adminClient, appUrl, targetCount)
 
     return updated
 })

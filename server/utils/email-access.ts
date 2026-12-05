@@ -59,3 +59,28 @@ export const requireEmailAccess = async (
     const adminClient = serverSupabaseServiceRole<Database>(event)
     return { user, email: email as Email, userClient, adminClient }
 }
+
+/**
+ * テナント会員確認のみ(メールレコード不要)。件数・プレビュー表示用。
+ */
+export const requireTenantMembership = async (
+    event: any,
+    tenantId: string
+): Promise<{ user: any; adminClient: SupabaseClient<Database> }> => {
+    const user = await serverSupabaseUser(event)
+    if (!user) throw createError({ statusCode: 401, message: 'ログインが必要です' })
+    if (!tenantId) throw createError({ statusCode: 400, message: 'tenant_idが必要です' })
+
+    const userClient = await serverSupabaseClient<Database>(event)
+    const { data: membership, error: membershipError } = await userClient
+        .from('tenant_users')
+        .select('tenant_id')
+        .eq('tenant_id', tenantId)
+        .maybeSingle()
+    if (membershipError || !membership) {
+        throw createError({ statusCode: 403, message: 'このテナントの会員ではありません' })
+    }
+
+    const adminClient = serverSupabaseServiceRole<Database>(event)
+    return { user, adminClient }
+}
