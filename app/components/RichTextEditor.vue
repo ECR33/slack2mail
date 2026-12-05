@@ -30,8 +30,12 @@ onMounted(async () => {
             toolbar: [
                 [{ header: [1, 2, 3, false] }],
                 ['bold', 'italic', 'underline', 'strike'],
+                // listはボタン形式(icons.list.ordered/bulletが存在)。select形式にしない
                 [{ list: 'ordered' }, { list: 'bullet' }],
-                [{ align: ['left', 'center', 'right'] }],
+                // alignは必ず空配列: Quillがデフォルト([false,'center','right','justify'])で
+                // fillし、icons.alignは左を''キーとする。['left',...]指定は
+                // icons.align['left']がundefinedになり「undefined」表示になる(v2の罠)
+                [{ align: [] }],
                 [{ color: [] }],
                 ['link', 'clean'],
                 // 画像ボタンは意図的に無し(base64画像はサイズ爆発。添付ファイルで代替)
@@ -63,6 +67,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.rich-editor {
+    position: relative;
+    margin-bottom: 12px;
+}
+
 .rich-editor :deep(.ql-container) {
     min-height: 280px;
     font-size: 0.9rem;
@@ -74,5 +83,11 @@ onBeforeUnmount(() => {
 
 .rich-editor :deep(.ql-toolbar) {
     border-radius: 6px 6px 0 0;
+}
+
+/* 画像・動画ボタンは常に非表示(toolbar設定からも除外) */
+.rich-editor :deep(.ql-image),
+.rich-editor :deep(.ql-video) {
+    display: none !important;
 }
 </style>
