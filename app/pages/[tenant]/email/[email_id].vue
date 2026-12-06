@@ -36,9 +36,13 @@
                 <v-text-field v-model="subject" label="件名" placeholder="メールの件名" variant="outlined" density="compact"
                     hide-details :disabled="!editable" />
             </v-col>
+            <v-col cols="12" sm="4">
+                <v-switch :model-value="format === 'html'" label="HTML形式" hide-details :disabled="!editable"
+                    @update:model-value="format = $event ? 'html' : 'text'" />
+            </v-col>
             <v-col v-if="format === 'text'" cols="12">
                 <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined" density="compact"
-                    hide-details rows="12" :disabled="!editable" />
+                    hide-details rows="12" :disabled="!editable" @dragover.prevent @drop.prevent="onBodyDrop" />
             </v-col>
             <v-col v-else cols="12">
                 <RichTextEditor v-model="htmlContent" @update:plain-text="plainText = $event" />
@@ -46,13 +50,10 @@
                     HTML版を作成します。Slackの表示とテキストフォールバックには、この内容の平文が自動で使われます。
                 </p>
             </v-col>
-            <v-col cols="12" sm="4">
-                <v-switch :model-value="format === 'html'" label="HTML形式" hide-details :disabled="!editable"
-                    @update:model-value="format = $event ? 'html' : 'text'" />
-            </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
-                <span class="text-caption text-grey-darken-1 mr-2">埋込み文字:</span>
-                <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1">((( {{ v }}
+                <span class="text-caption text-grey-darken-1 mr-2">埋込み文字(本文やエディタにドラッグして挿入):</span>
+                <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1"
+                    :disabled="!editable" draggable="true" @dragstart="startEmbedDrag(v, $event)">((( {{ v }}
                     )))</v-chip>
             </v-col>
         </v-row>
@@ -249,6 +250,25 @@ watch(format, (f) => {
     if (f === 'html' && !htmlContent.value) htmlContent.value = plainToHtml(bodyText.value)
     if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
 })
+
+// 埋込み文字チップのドラッグ&ドロップ挿入(text/plainにマーカーを入れて搬送する)
+const startEmbedDrag = (v: string, e: DragEvent) => {
+    e.dataTransfer?.setData('text/plain', `((( ${v} )))`)
+}
+
+const onBodyDrop = (e: DragEvent) => {
+    const marker = e.dataTransfer?.getData('text/plain')
+    if (!marker || !marker.startsWith('((( ')) return
+    e.preventDefault()
+    const el = e.target as HTMLTextAreaElement
+    const value = bodyText.value
+    const pos = typeof el.selectionStart === 'number' ? el.selectionStart : value.length
+    bodyText.value = value.slice(0, pos) + marker + value.slice(pos)
+    nextTick(() => {
+        el.focus()
+        el.setSelectionRange(pos + marker.length, pos + marker.length)
+    })
+}
 
 const addMessage = (color: string, text: string) => {
     snackbarMessages.value.push({ text, color })

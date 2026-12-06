@@ -1,5 +1,5 @@
 <template>
-    <div ref="editorEl" class="rich-editor"></div>
+    <div ref="editorEl" class="rich-editor" @dragover.prevent @drop.prevent="onDrop"></div>
 </template>
 
 <script setup lang="ts">
@@ -60,6 +60,28 @@ watch(() => props.modelValue, (v) => {
         quill.clipboard.dangerouslyPasteHTML(v)
     }
 })
+
+// 埋込み文字チップ(text/plainで'((( 名 )))')をドロップ位置に挿入する。
+// ドロップ地点のDOM caretをQuillの選択に写してからinsertTextする。
+const onDrop = (e: DragEvent) => {
+    const marker = e.dataTransfer?.getData('text/plain')
+    if (!marker || !quill) return
+    e.preventDefault()
+
+    let index: number | null = null
+    const caret = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+    if (caret && editorEl.value?.contains(caret.startContainer)) {
+        const selection = window.getSelection()
+        if (selection) {
+            selection.setBaseAndExtent(caret.startContainer, caret.startOffset, caret.startContainer, caret.startOffset)
+            index = quill.getSelection()?.index ?? null
+        }
+    }
+    if (index == null) index = Math.max(0, (quill.getLength() ?? 1) - 1)
+
+    quill.insertText(index, marker, 'user')
+    quill.setFocus()
+}
 
 onBeforeUnmount(() => {
     quill = null
