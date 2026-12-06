@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { simpleParser } from 'mailparser'
-import { htmlEscape, parseEmbededHtml, normalizeQuillHtml } from '../../shared/utils/html'
+import { htmlEscape, parseEmbededHtml, normalizeQuillHtml, plainToHtml } from '../../shared/utils/html'
 import { createRawMessage, getMessageId, getTrailerLinkHtml } from '../../shared/utils/mailutilsr'
 
 describe('HTMLメールヘルパ', () => {
@@ -33,6 +33,19 @@ describe('HTMLメールヘルパ', () => {
         const t = getTrailerLinkHtml('https://app.example.org', 'abc123')
         expect(t).toContain('<a href="https://app.example.org/received?id=abc123"')
         expect(t).toContain('受信確認')
+    })
+})
+
+describe('plainToHtml(初回平文→HTML変換)', () => {
+    it('改行が<br>で維持され、特殊文字がエスケープされる', () => {
+        const html = plainToHtml('一行目\n二行目\n\n三行目')
+        expect(html).toBe('<p>一行目<br>二行目<br><br>三行目</p>')
+
+        const escaped = plainToHtml('a < b & c "d"')
+        expect(escaped).toBe('<p>a &lt; b &amp; c &quot;d&quot;</p>')
+    })
+    it('埋込みマーカーは原文のまま残る', () => {
+        expect(plainToHtml('(((氏名)))')).toBe('<p>(((氏名)))</p>')
     })
 })
 

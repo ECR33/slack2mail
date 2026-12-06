@@ -32,12 +32,6 @@
     <template v-else-if="email">
         <h3>メール内容</h3>
         <v-row>
-            <v-col cols="12" sm="4">
-                <v-select v-model="format" label="形式" :items="formatItems" item-title="name" item-value="value"
-                    variant="outlined" density="compact" hide-details :disabled="!editable" />
-            </v-col>
-        </v-row>
-        <v-row>
             <v-col cols="12">
                 <v-text-field v-model="subject" label="件名" placeholder="メールの件名" variant="outlined" density="compact"
                     hide-details :disabled="!editable" />
@@ -51,6 +45,10 @@
                 <p class="text-caption text-grey-darken-1">
                     HTML版を作成します。Slackの表示とテキストフォールバックには、この内容の平文が自動で使われます。
                 </p>
+            </v-col>
+            <v-col cols="12" sm="4">
+                <v-select v-model="format" label="形式" :items="formatItems" item-title="name" item-value="value"
+                    variant="outlined" density="compact" hide-details :disabled="!editable" />
             </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
                 <span class="text-caption text-grey-darken-1 mr-2">埋込み文字:</span>
@@ -176,6 +174,7 @@
 <script setup lang="ts">
 import { DateTime } from 'luxon'
 import { parseAttachmentMetas, formatSize, MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES, MAX_ATTACHMENT_COUNT, type AttachmentMeta } from '#shared/utils/attachments'
+import { plainToHtml } from '#shared/utils/html'
 import { getEventNames, getReceipientGroupMenuData, getEmbededVarNames } from '#shared/utils/supabase'
 import type { Email } from '~~/shared/types'
 
@@ -250,8 +249,8 @@ const downloadUrl = (attachmentId: string) =>
     `/api/email-attachments/download?tenant_id=${encodeURIComponent(tenant_id)}&email_id=${encodeURIComponent(email_id)}&attachment_id=${encodeURIComponent(attachmentId)}`
 
 watch(format, (f) => {
-    // text→html: 平文を初期HTMLとして使う(平文はそのまま有効なHTML)。html→text: Quill平文を本文へ反映
-    if (f === 'html' && !htmlContent.value) htmlContent.value = bodyText.value
+    // text→html: 初回のみ平文→HTML変換(改行を<br>で維持)。html→text: Quill平文を本文へ反映
+    if (f === 'html' && !htmlContent.value) htmlContent.value = plainToHtml(bodyText.value)
     if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
 })
 

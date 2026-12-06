@@ -75,5 +75,18 @@ export const normalizeQuillHtml = (html: string | null | undefined): string => {
     return out
 }
 
+/**
+ * 平文テキストを初回HTML変換する(改行を<br>に、特殊文字をエスケープ)。
+ * テキストのみメールをWebでHTML編集に切り替えたとき、見栄え(改行)を維持するための
+ * 一度きりの変換用。
+ * 段落<p>分割だとメールクライアントのデフォルトpマージンで行間が広がって見栄えが
+ * 変わるため、単一<p>内の<br>連結とする(Quillではsoft line breakとして編集され、
+ * getText()の改行も保たれる)。
+ */
+export const plainToHtml = (text: string): string => {
+    const lines = text.split(/\r?\n/).map(htmlEscape)
+    return `<p>${lines.join('<br>')}</p>`
+}
+
 /** HTML本文のサイズ上限(文字数)。Quill編集現実的な範囲+DB負荷考慮(無料プラン) */
 export const MAX_HTML_CHARS = 50_000
