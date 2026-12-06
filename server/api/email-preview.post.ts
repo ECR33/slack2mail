@@ -8,7 +8,7 @@
 import { requireTenantMembership } from '../utils/email-access'
 import { getSampleEventData, getTargetCount } from '#shared/utils/supabase'
 import { parseEmbeded } from '#shared/utils'
-import { parseEmbededHtml, normalizeQuillHtml } from '#shared/utils/html'
+import { parseEmbededHtml, normalizeQuillHtml, cidImagesToUrls } from '#shared/utils/html'
 
 export default defineEventHandler(async event => {
     const body = await readBody(event)
@@ -24,15 +24,10 @@ export default defineEventHandler(async event => {
     const { adminClient } = await requireTenantMembership(event, tenantId)
 
     // プレビューでは cid: 参照をダウンロードAPIのURLに置換して画像を表示する
-    // (送信時はMailComposerがcidパートを突き合わせる)。
-    const cidToUrl = (html: string): string => {
-        if (!emailId) return html
-        return html.replace(/src="cid:([A-Za-z0-9_-]+)"/g, (_m, id: string) =>
-            `src="/api/email-attachments/download?tenant_id=${encodeURIComponent(tenantId)}&email_id=${encodeURIComponent(emailId)}&attachment_id=${encodeURIComponent(id)}"`)
-    }
+    // (送信時はMailComposerがcidパートを突き合わせる)。cidImagesToUrlsは表示専用。
 
     if (!eventName) {
-        return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? cidToUrl(normalizeQuillHtml(htmlRaw)) : null }
+        return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? cidImagesToUrls(normalizeQuillHtml(htmlRaw), tenantId, emailId) : null }
     }
 
     const count = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
@@ -44,6 +39,6 @@ export default defineEventHandler(async event => {
         target_info: sample?.email_addr ?? null,
         subject: parseEmbeded(subject, embeded),
         body: parseEmbeded(text, embeded),
-        html: htmlRaw ? cidToUrl(parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded)) : null
+        html: htmlRaw ? cidImagesToUrls(parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded), tenantId, emailId) : null
     }
 })

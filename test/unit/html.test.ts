@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { simpleParser } from 'mailparser'
-import { htmlEscape, parseEmbededHtml, normalizeQuillHtml, plainToHtml } from '../../shared/utils/html'
+import { htmlEscape, parseEmbededHtml, normalizeQuillHtml, plainToHtml, cidImagesToUrls, urlsToCidImages } from '../../shared/utils/html'
 import { createRawMessage, getMessageId, getTrailerLinkHtml } from '../../shared/utils/mailutilsr'
 
 describe('HTMLメールヘルパ', () => {
@@ -46,6 +46,24 @@ describe('plainToHtml(初回平文→HTML変換)', () => {
     })
     it('埋込みマーカーは原文のまま残る', () => {
         expect(plainToHtml('(((氏名)))')).toBe('<p>(((氏名)))</p>')
+    })
+})
+
+describe('cid画像の表示URL変換(編集画面・プレビュー)', () => {
+    it('cidImagesToUrls: cid:参照をダウンロードAPI URLに置換する', () => {
+        const html = '<p><img src="cid:ABC123" alt="img"></p>'
+        const out = cidImagesToUrls(html, 't1', 'e2')
+        expect(out).toBe('<p><img src="/api/email-attachments/download?tenant_id=t1&email_id=e2&attachment_id=ABC123" alt="img"></p>')
+        // email_idが無ければそのまま(ブラウザはcid:を解決できないが保存形式は維持)
+        expect(cidImagesToUrls(html, 't1', '')).toBe(html)
+    })
+
+    it('urlsToCidImages: 表示URLをcid:へ逆変換し往復で元に戻る', () => {
+        const canonical = '<p><img src="cid:ABC123" alt="img"><img src="cid:DEF-456" alt="x"></p>'
+        const display = cidImagesToUrls(canonical, 't1', 'e2')
+        expect(urlsToCidImages(display)).toBe(canonical)
+        // 通常画像(http)は変えない
+        expect(urlsToCidImages('<img src="https://example.org/a.png">')).toBe('<img src="https://example.org/a.png">')
     })
 })
 

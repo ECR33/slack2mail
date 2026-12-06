@@ -78,6 +78,26 @@ export const normalizeQuillHtml = (html: string | null | undefined): string => {
 /** 埋込み文字チップのドラッグ搬送に使うcustom MIME type(ネイティブテキストドラッグと区別する) */
 export const EMBED_DRAG_TYPE = 'application/x-s2m-embed'
 
+/** 添付ダウンロードAPIのURL(プレビュー・編集画面の画像表示用) */
+export const attachmentDownloadUrl = (tenantId: string, emailId: string, attachmentId: string): string =>
+    `/api/email-attachments/download?tenant_id=${encodeURIComponent(tenantId)}&email_id=${encodeURIComponent(emailId)}&attachment_id=${encodeURIComponent(attachmentId)}`
+
+/**
+ * 正HTMLのcid:参照をダウンロードURLに置換して表示する(プレビュー・Quill編集画面)。
+ * ブラウザはcid:スキームを解決できない(ERR_UNKNOWN_URL_SCHEME)ため表示専用。
+ * email_idが無ければそのまま返す。
+ */
+export const cidImagesToUrls = (html: string, tenantId: string, emailId: string): string => {
+    if (!emailId) return html
+    return html.replace(/src="cid:([A-Za-z0-9_-]+)"/g, (_m, id: string) =>
+        `src="${attachmentDownloadUrl(tenantId, emailId, id)}"`)
+}
+
+/** ダウンロードURLのimg srcをcid:参照へ逆変換(表示DOM→正HTMLのシリアライズ) */
+export const urlsToCidImages = (html: string): string =>
+    html.replace(/src="\/api\/email-attachments\/download\?[^"]*attachment_id=([A-Za-z0-9_-]+)[^"]*"/g,
+        (_m, id: string) => `src="cid:${id}"`)
+
 /**
  * 平文テキストを初回HTML変換する(改行を<br>に、特殊文字をエスケープ)。
  * テキストのみメールをWebでHTML編集に切り替えたとき、見栄え(改行)を維持するための

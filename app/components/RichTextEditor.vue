@@ -12,10 +12,12 @@
 // Quillはブラウザ専用ライブラリなので SSR では import せず、onMounted で動的 import する。
 // 統合はマウント+innerHTML/getText のみ(第三方のVueラッパーは使わない)。
 import type Quill from 'quill'
-import { EMBED_DRAG_TYPE } from '#shared/utils/html'
+import { EMBED_DRAG_TYPE, urlsToCidImages, attachmentDownloadUrl } from '#shared/utils/html'
 
 const props = defineProps<{
     modelValue?: string | null
+    tenantId?: string
+    emailId?: string
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +27,16 @@ const emit = defineEmits<{
 
 const editorEl = ref<HTMLDivElement | null>(null)
 let quill: Quill | null = null
+
+// cid: URLはブラウザで解決できない(ERR_UNKNOWN_URL_SCHEME)ため、表示DOMだけ
+// ダウンロードAPIのURLへパッチする。正HTML(modelValue・保存・送信)はcid:のまま。
+// 注: img srcのスキーム判定はQuillのformats/image上書き(CidImage)が通す。
+const patchImages = () => {
+    if (!quill || !props.emailId) return
+    quill.root.querySelectorAll('img[src^="cid:"]').forEach(img => {
+        img.setAttribute('src', attachmentDownloadUrl(props.tenantId ?? '', props.emailId ?? '', img.getAttribute('src')!.slice(4)))
+    })
+}
 
 onMounted(async () => {
     if (!editorEl.value) return
@@ -67,18 +79,23 @@ onMounted(async () => {
     if (props.modelValue) {
         // dangerouslyPasteHTML は script等を除去してペーストする
         quill.clipboard.dangerouslyPasteHTML(props.modelValue)
+        patchImages()
     }
 
     quill.on('text-change', () => {
-        emit('update:modelValue', quill?.root.innerHTML ?? '')
+        patchImages()
+        emit('update:modelValue', urlsToCidImages(quill?.root.innerHTML ?? ''))
         emit('update:plainText', quill?.getText() ?? '')
     })
 })
 
 watch(() => props.modelValue, (v) => {
     if (!quill) return
-    if (v && quill.root.innerHTML !== v) {
+    // DOMには表示URLが入っているので正形式(cid:)に正規化して比較する。
+    // パースは正のcid:で行い、DOMパッチ(patchImages)が表示URL化する。
+    if (v && urlsToCidImages(quill.root.innerHTML) !== v) {
         quill.clipboard.dangerouslyPasteHTML(v)
+        patchImages()
     }
 })
 
@@ -110,12 +127,12 @@ const onDrop = (e: DragEvent) => {
 }
 
 // カーソル位置(選択がなければ末尾)にHTML(例: <img src="cid:...">)を挿入する。
+// Quill v2にsetFocusは無い(v1からの削除)。focusしない(スクロール飛び防止)。
 const insertHtml = (html: string) => {
     if (!quill) return
     const sel = quill.getSelection()
     const index = sel?.index ?? Math.max(0, (quill.getLength() ?? 1) - 1)
     quill.clipboard.dangerouslyPasteHTML(index, html)
-    quill.setFocus()
 }
 
 defineExpose({ insertHtml })

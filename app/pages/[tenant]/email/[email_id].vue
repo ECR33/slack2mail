@@ -53,7 +53,8 @@
                 </template>
             </v-col>
             <v-col v-else cols="12">
-                <RichTextEditor ref="richEditorRef" v-model="htmlContent" @update:plain-text="plainText = $event" />
+                <RichTextEditor ref="richEditorRef" v-model="htmlContent" :tenant-id="tenant_id" :email-id="email_id"
+                    @update:plain-text="plainText = $event" />
                 <p class="text-caption text-grey-darken-1">
                     HTML版を作成します。Slackの表示とテキストフォールバックには、この内容の平文が自動で使われます。
                 </p>
