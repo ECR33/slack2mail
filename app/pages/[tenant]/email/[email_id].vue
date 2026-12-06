@@ -247,7 +247,10 @@ const downloadUrl = (attachmentId: string) =>
 
 watch(format, (f) => {
     // text→html: 初回のみ平文→HTML変換(改行を<br>で維持)。html→text: Quill平文を本文へ反映
-    if (f === 'html' && !htmlContent.value) htmlContent.value = plainToHtml(bodyText.value)
+    // text→html: テキストがHTMLの平文版(plainText)と一致するならHTMLを維持。
+    // テキスト編集で食い違った場合は初回変換と同じ平文→HTMLで反映する
+    // (放置すると保存時にHTML版が優先されテキスト編集が黙って失われる)。
+    if (f === 'html' && (!htmlContent.value || bodyText.value !== plainText.value)) htmlContent.value = plainToHtml(bodyText.value)
     if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
 })
 
