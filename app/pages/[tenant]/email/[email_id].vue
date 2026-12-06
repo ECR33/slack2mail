@@ -451,7 +451,9 @@ const save = async () => {
                 email_id,
                 subject: subject.value,
                 body: plainBody,
-                html: format.value === 'html' ? htmlContent.value : null,
+                // HTMLはスイッチ表示に関らずhtmlContentがあれば保存(単一の正)。
+                // 空(discardHtml後)はnull=テキストのみメール。
+                html: htmlContent.value,
                 event_name: eventName.value,
                 event_filter: buildFilter(),
                 filter_mode: filterMode.value,
@@ -462,6 +464,8 @@ const save = async () => {
         email.value = updated
         htmlContent.value = updated.html ?? ''
         plainText.value = updated.body ?? ''
+        // HTMLデータがあればスイッチはHTML(loadと同じ規則)
+        format.value = updated.html ? 'html' : 'text'
         addMessage('success', '保存しました。Slackの承認もリセットされました。')
     } catch (e: any) {
         addMessage('error', `保存に失敗しました: ${e?.data?.message ?? e?.message ?? ''}`)
@@ -487,7 +491,8 @@ const requestPreview = async () => {
             filter_mode: filterMode.value,
             subject: subject.value,
             body: format.value === 'html' ? plainText.value : bodyText.value,
-            html: format.value === 'html' ? htmlContent.value : ''
+            // 送信と同じくhtmlContentがあればHTMLをプレビュー(スイッチは無関係)
+            html: htmlContent.value
         }
     })
 }
