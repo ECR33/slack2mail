@@ -86,7 +86,7 @@ describe('HTMLメールRFC822(MailComposer)', () => {
         const parsed = await simpleParser(raw)
         // mailparserはrelated添付をhtml内でdata URIに展開して表示する。
         // cid対応はrawのContent-IDとparsed.attachments.contentIdで確認する。
-        expect(parsed.attachments?.[0]?.contentId).toBe('ABC123')
+        expect(parsed.attachments?.[0]?.contentId).toBe('<ABC123>')
         expect(parsed.attachments?.[0]?.filename).toBe('img.png')
     })
 })
