@@ -99,6 +99,31 @@ export const urlsToCidImages = (html: string): string =>
         (_m, id: string) => `src="cid:${id}"`)
 
 /**
+ * QR埋込み文字マーカー(正形式: ((( qr:key )))。keyは空白・括弧を含まない。
+ * DB埋込み文字カラム名(Unicode含)に対応する。汎用parseEmbededより先に解決する。
+ */
+export const QR_MARKER_RE = /\(\(\(\s*qr:([^\s()]+?)\s*\)\)\)/g
+
+/** マーカーkey→cid(Quillのcid:書式[A-Za-z0-9_-]制約のためFNV-1aハッシュでascii化) */
+export const qrCid = (key: string): string => {
+    let h = 0x811c9dc5
+    for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i)
+        h = (h * 0x01000193) >>> 0
+    }
+    return `qr-${h.toString(16)}`
+}
+
+/** htmlのQRマーカーをimgFor(key)の結果で置換(値なしは''でマーカー除去) */
+export const resolveQrMarkersHtml = (html: string, imgFor: (key: string) => string): string =>
+    html.replace(QR_MARKER_RE, (_m, key: string) => imgFor(key))
+
+/** text本文のQRマーカーを埋込み値の平文で置換(QRはテキストで表現できないため値そのもの。値なしは'') */
+export const resolveQrMarkersText = (text: string, vars: any): string =>
+    text.replace(QR_MARKER_RE, (_m, key: string) =>
+        vars?.[key] !== undefined && vars?.[key] !== null ? String(vars[key]) : '')
+
+/**
  * 平文テキストを初回HTML変換する(改行を<br>に、特殊文字をエスケープ)。
  * テキストのみメールをWebでHTML編集に切り替えたとき、見栄え(改行)を維持するための
  * 一度きりの変換用。

@@ -28,6 +28,7 @@
     "mailparser": "^3.9.14",
     "nodemailer": "^9.0.1",
     "nuxt": "^4.4.8",
+    "qrcode-generator": "^2.0.4",
     "quill": "^2.0.3",
     "ulid": "^3.0.2",
     "xlsx": "^0.18.5"
@@ -43,6 +44,7 @@
     "@vue/test-utils": "^2.4.11",
     "dotenv-expand": "^1000.0.0",
     "happy-dom": "^20.10.6",
+    "jsqr": "^1.4.0",
     "nuxt-qrcode": "^0.4.10",
     "supabase": "^2.122.1",
     "tsx": "^4.23.4",

@@ -8,7 +8,8 @@
 import { requireTenantMembership } from '../utils/email-access'
 import { getSampleEventData, getTargetCount } from '#shared/utils/supabase'
 import { parseEmbeded } from '#shared/utils'
-import { parseEmbededHtml, normalizeQuillHtml, cidImagesToUrls } from '#shared/utils/html'
+import { parseEmbededHtml, normalizeQuillHtml, cidImagesToUrls, resolveQrMarkersHtml, resolveQrMarkersText } from '#shared/utils/html'
+import { qrPngDataUrl } from '#shared/utils/qr'
 
 export default defineEventHandler(async event => {
     const body = await readBody(event)
@@ -38,7 +39,14 @@ export default defineEventHandler(async event => {
         count,
         target_info: sample?.email_addr ?? null,
         subject: parseEmbeded(subject, embeded),
-        body: parseEmbeded(text, embeded),
-        html: htmlRaw ? cidImagesToUrls(parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded), tenantId, emailId) : null
+        body: parseEmbeded(resolveQrMarkersText(text, embeded), embeded),
+        // QRマーカーはサンプル埋込み値からQR PNG(data URI)を生成して表示する
+        // (送信時はCID添付になる。値が無い受信者はマーカー除去)。
+        html: htmlRaw ? cidImagesToUrls(parseEmbededHtml(
+            resolveQrMarkersHtml(normalizeQuillHtml(htmlRaw), (key) => {
+                const v = embeded[key]
+                if (v === undefined || v === null || String(v).trim() === '') return ''
+                return `<img src="${qrPngDataUrl(String(v))}" alt="QRコード" width="200">`
+            }), embeded), tenantId, emailId) : null
     }
 })

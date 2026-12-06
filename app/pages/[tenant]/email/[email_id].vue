@@ -72,6 +72,12 @@
                     :disabled="!editable" :draggable="true" @dragstart="startEmbedDrag(v, $event)">((( {{ v }}
                     )))</v-chip>
             </v-col>
+            <v-col v-if="embeddedVarNames.length > 0" cols="12">
+                <span class="text-caption text-grey-darken-1 mr-2">QR埋込み文字(ドラッグで挿入。送信時にそのレコードの値からQRコード画像になります):</span>
+                <v-chip v-for="v in embeddedVarNames" :key="'qr-' + v" size="x-small" variant="tonal" class="mr-1"
+                    :disabled="!editable" :draggable="true" @dragstart="startQrEmbedDrag(v, $event)">QR((( {{ v }}
+                    )))</v-chip>
+            </v-col>
         </v-row>
 
         <h3>宛先条件</h3>
@@ -292,6 +298,13 @@ const discardHtml = () => {
 // Chromeはtextareaへの標準ドロップ挿入を実装していないため自前挿入(caret位置)。
 const startEmbedDrag = (v: string, e: DragEvent) => {
     const marker = `((( ${v} )))`
+    e.dataTransfer?.setData(EMBED_DRAG_TYPE, marker)
+    e.dataTransfer?.setData('text/plain', marker)
+}
+
+// QR埋込み文字マーカー。送信・プレビュー時にレコード値からQR画像へ解決される。
+const startQrEmbedDrag = (v: string, e: DragEvent) => {
+    const marker = `((( qr:${v} )))`
     e.dataTransfer?.setData(EMBED_DRAG_TYPE, marker)
     e.dataTransfer?.setData('text/plain', marker)
 }

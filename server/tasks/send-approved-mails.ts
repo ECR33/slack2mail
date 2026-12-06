@@ -5,7 +5,8 @@ import { getSlackChatMessage, getSlackOauthTokenByTenantId } from '#shared/utils
 import { getTenantSlug } from '#shared/utils/supabase'
 import { WebClient } from '@slack/web-api'
 import { parseEmbeded } from '#shared/utils'
-import { parseEmbededHtml } from '#shared/utils/html'
+import { parseEmbededHtml, resolveQrMarkersHtml, resolveQrMarkersText } from '#shared/utils/html'
+import { generateQrPng, qrCid } from '#shared/utils/qr'
 import { parseAttachmentMetas, ATTACHMENT_BUCKET } from '#shared/utils/attachments'
 import {
     appendMessage, getSentFolder, createRawMessage, getMessageId, getEmailClients,
@@ -145,21 +146,46 @@ export default defineTask({
 
                         const mail_name = sender_name ?? 'slack2mail'
                         const fromHeader = `"${mail_name}" <${sender_mail_addr}>`
+
+                        // QR埋込み文字((( qr:key )))を受信者毎に解決: 埋込み値からQR PNGを
+                        // 生成しCID添付(qr:<hash>)として本文<img src="cid:...">に対応付ける。
+                        // MailComposerのcid突き合わせ(multipart/related)がそのまま働く。
+                        // 値が無い受信者はマーカーを除去(壊れたimgを作らない)。
+                        const qrAttachments = new Map<string, MailAttachment>()
+                        const htmlResolved = email.html
+                            ? resolveQrMarkersHtml(email.html, (key) => {
+                                const v = recipient.embeded_values?.[key]
+                                if (v === undefined || v === null || String(v).trim() === '') return ''
+                                const cid = qrCid(key)
+                                if (!qrAttachments.has(cid)) {
+                                    qrAttachments.set(cid, {
+                                        filename: 'qr.png',
+                                        content: generateQrPng(String(v)),
+                                        contentType: 'image/png',
+                                        cid
+                                    })
+                                }
+                                return `<img src="cid:${cid}" alt="QRコード" width="200">`
+                            })
+                            : undefined
+
                         const mailMessage = {
                             from: fromHeader,
                             to: recipient.event_email_addr!,
                             subject: parseEmbeded(email.subject, recipient.embeded_values),
-                            text: parseEmbeded(email.body, recipient.embeded_values) + getTrailerLink(app_url, recipient.tracking_token),
+                            // QRマーカーは先に平文値へ解決(QRはテキスト本文では表現できない)
+                            text: parseEmbeded(resolveQrMarkersText(email.body, recipient.embeded_values), recipient.embeded_values) + getTrailerLink(app_url, recipient.tracking_token),
                             replyTo: sender_mail_addr,
                             // HTMLメール: text+htmlのmultipart/alternative(textはfallback)。
                             // 埋込み値はhtml版ではHTMLエスケープして差し込む。
-                            html: email.html
-                                ? parseEmbededHtml(email.html, recipient.embeded_values) + getTrailerLinkHtml(app_url, recipient.tracking_token)
+                            html: htmlResolved
+                                ? parseEmbededHtml(htmlResolved, recipient.embeded_values) + getTrailerLinkHtml(app_url, recipient.tracking_token)
                                 : undefined,
                             // 添付はMailComposerがmultipart/mixedパートとして本文後に追加する。
                             // rawMessageBufferはSMTP送信とIMAP Sent書込みの両方に使われるため、
                             // 送信メール・Sentフォルダコピーの両方に添付が入る。
-                            attachments,
+                            // QR添付は受信者毎(embeded値が異なる)なのでコピーして追加する。
+                            attachments: qrAttachments.size > 0 ? [...attachments, ...qrAttachments.values()] : attachments,
                         }
 
                         // 送信前に送信中(sending)にステータスを変更する
