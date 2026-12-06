@@ -6,6 +6,15 @@
         (自前のinsertText+setFocusは不要。スクロール飛びやネイティブドラッグ
         妨げを防ぐ) -->
     <div ref="editorEl" class="rich-editor" @dragover="onDragOver" @drop="onDrop"></div>
+    <!-- 画像(INSERT)選択時に幅変更バーを表示。Quill v2はリサイズUIを廃止したため
+        width属性を直接セットし、MutationObserver→text-changeでmodelへ反映する。 -->
+    <div v-if="selectedImage" class="image-resize-bar">
+        <span class="text-caption text-grey-darken-1 mr-2">画像の幅:</span>
+        <v-btn size="x-small" variant="tonal" class="mr-1" @click="applyWidth('25%')">25%</v-btn>
+        <v-btn size="x-small" variant="tonal" class="mr-1" @click="applyWidth('50%')">50%</v-btn>
+        <v-btn size="x-small" variant="tonal" class="mr-1" @click="applyWidth('100%')">100%</v-btn>
+        <v-btn size="x-small" variant="tonal" color="warning" @click="applyWidth(null)">幅をリセット</v-btn>
+    </div>
 </template>
 
 <script setup lang="ts">
@@ -27,6 +36,16 @@ const emit = defineEmits<{
 
 const editorEl = ref<HTMLDivElement | null>(null)
 let quill: Quill | null = null
+
+// 選択されている画像のimg要素(幅変更バー用)。Quill v2にリサイズUIは無いため
+// width属性を直接DOMにセットする(MutationObserverがblotへ同期しtext-change発火)。
+const selectedImage = ref<HTMLImageElement | null>(null)
+
+const applyWidth = (v: string | null) => {
+    if (!selectedImage.value) return
+    if (v) selectedImage.value.setAttribute('width', v)
+    else selectedImage.value.removeAttribute('width')
+}
 
 // cid: URLはブラウザで解決できない(ERR_UNKNOWN_URL_SCHEME)ため、表示DOMだけ
 // ダウンロードAPIのURLへパッチする。正HTML(modelValue・保存・送信)はcid:のまま。
@@ -87,6 +106,16 @@ onMounted(async () => {
         emit('update:modelValue', urlsToCidImages(quill?.root.innerHTML ?? ''))
         emit('update:plainText', quill?.getText() ?? '')
     })
+
+    // 画像embedの選択/非選択で幅変更バーを出し分けする。
+    quill.on('selection-change', (range: { index?: number } | null) => {
+        if (!range || !quill) {
+            selectedImage.value = null
+            return
+        }
+        const leaf = quill.getLeaf(range.index ?? 0)[0] as { domNode?: HTMLElement } | null
+        selectedImage.value = leaf?.domNode?.tagName === 'IMG' ? (leaf.domNode as HTMLImageElement) : null
+    })
 })
 
 watch(() => props.modelValue, (v) => {
@@ -94,6 +123,7 @@ watch(() => props.modelValue, (v) => {
     // DOMには表示URLが入っているので正形式(cid:)に正規化して比較する。
     // パースは正のcid:で行い、DOMパッチ(patchImages)が表示URL化する。
     if (v && urlsToCidImages(quill.root.innerHTML) !== v) {
+        selectedImage.value = null // 再ペーストで旧img要素は無効
         quill.clipboard.dangerouslyPasteHTML(v)
         patchImages()
     }
@@ -157,5 +187,12 @@ onBeforeUnmount(() => {
 
 .rich-editor :deep(.ql-editor) {
     font-size: 0.9rem;
+}
+
+.image-resize-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 4px 0 12px;
 }
 </style>
