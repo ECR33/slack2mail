@@ -57,6 +57,10 @@ describe('QR埋込みマーカー(html.ts)', () => {
         expect(resolveQrMarkersHtml(html, () => '')).toBe('<p></p>')
         // 通常埋込みマーカーは触らない
         expect(resolveQrMarkersHtml('((( 氏名 )))', () => 'X')).toBe('((( 氏名 )))')
+        // qr:は大小文字無視(QR:/Qr:等も解決。key部分はそのまま)
+        expect(resolveQrMarkersHtml('((( QR:氏名 )))', key => `[${key}]`)).toBe('[氏名]')
+        expect(resolveQrMarkersHtml('((( Qr:氏名 )))', key => `[${key}]`)).toBe('[氏名]')
+        expect(qrCid('氏名')).toBe(qrCid('氏名'))
     })
 
     it('resolveQrMarkersText: 埋込み値の平文に解決、値なしは除去', () => {

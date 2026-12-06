@@ -101,8 +101,9 @@ export const urlsToCidImages = (html: string): string =>
 /**
  * QR埋込み文字マーカー(正形式: ((( qr:key )))。keyは空白・括弧を含まない。
  * DB埋込み文字カラム名(Unicode含)に対応する。汎用parseEmbededより先に解決する。
+ * `qr:`は大小文字無視(QR:/qR:等でも解決。key部分は大小文字区別のまま)。
  */
-export const QR_MARKER_RE = /\(\(\(\s*qr:([^\s()]+?)\s*\)\)\)/g
+export const QR_MARKER_RE = /\(\(\(\s*qr:([^\s()]+?)\s*\)\)\)/gi
 
 /** マーカーkey→cid(Quillのcid:書式[A-Za-z0-9_-]制約のためFNV-1aハッシュでascii化) */
 export const qrCid = (key: string): string => {
