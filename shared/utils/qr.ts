@@ -12,7 +12,7 @@ import { deflateSync } from 'node:zlib'
 import qrcode from 'qrcode-generator'
 import { qrCid } from './html'
 
-export { qrCid }
+// qrCidの再exportはしない(html.tsが正。nitroのduplicated imports警告防止)
 
 // qrcode-generatorの既定stringToBytesはLatin-1(charCodeAt & 0xff)。
 // 埋込み値(日本語等)はUTF-8バイトでエンコードするため上書きする。

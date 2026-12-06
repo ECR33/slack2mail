@@ -5,8 +5,8 @@ import { getSlackChatMessage, getSlackOauthTokenByTenantId } from '#shared/utils
 import { getTenantSlug } from '#shared/utils/supabase'
 import { WebClient } from '@slack/web-api'
 import { parseEmbeded } from '#shared/utils'
-import { parseEmbededHtml, resolveQrMarkersHtml, resolveQrMarkersText } from '#shared/utils/html'
-import { generateQrPng, qrCid } from '#shared/utils/qr'
+import { parseEmbededHtml, resolveQrMarkersHtml, resolveQrMarkersText, qrCid } from '#shared/utils/html'
+import { generateQrPng } from '#shared/utils/qr'
 import { parseAttachmentMetas, ATTACHMENT_BUCKET } from '#shared/utils/attachments'
 import {
     appendMessage, getSentFolder, createRawMessage, getMessageId, getEmailClients,
