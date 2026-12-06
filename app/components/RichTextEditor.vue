@@ -5,7 +5,7 @@
         caretに入り、Quillのmutation観察でtext-change→emitされる。
         (自前のinsertText+setFocusは不要。スクロール飛びやネイティブドラッグ
         妨げを防ぐ) -->
-    <div ref="editorEl" class="rich-editor" @dragover="onDragOver"></div>
+    <div ref="editorEl" class="rich-editor" @dragover="onDragOver" @drop="onDrop"></div>
 </template>
 
 <script setup lang="ts">
@@ -69,11 +69,30 @@ watch(() => props.modelValue, (v) => {
 })
 
 // 埋込み文字チップ(custom type)のdragoverだけ許可する。
-// dropはcontenteditableの標準挙動に任せる: マウス位置のcaretにマーカーが
-// 挿入され、Quillのmutation観察でtext-changeが発火してmodelValue/plainTextが
-// 同期する。自前のinsertText+setFocusはスクロール飛びの原因になるため使わない。
+// dropは自前処理: Chromeはcontenteditableへの標準ドロップ挿入もQuillが
+// 横取りするため、マウス位置のDOM caretをQuill選択に写してinsertTextする。
+// setFocusしない(スクロール飛び防止)。
 const onDragOver = (e: DragEvent) => {
     if (e.dataTransfer?.types.includes(EMBED_DRAG_TYPE)) e.preventDefault()
+}
+
+const onDrop = (e: DragEvent) => {
+    const marker = e.dataTransfer?.getData(EMBED_DRAG_TYPE)
+    if (!marker || !quill) return
+    e.preventDefault()
+
+    let index: number | null = null
+    const caret = document.caretRangeFromPoint?.(e.clientX, e.clientY)
+    if (caret && editorEl.value?.contains(caret.startContainer)) {
+        const selection = window.getSelection()
+        if (selection) {
+            selection.setBaseAndExtent(caret.startContainer, caret.startOffset, caret.startContainer, caret.startOffset)
+            index = quill.getSelection()?.index ?? null
+        }
+    }
+    if (index == null) index = Math.max(0, (quill.getLength() ?? 1) - 1)
+
+    quill.insertText(index, marker, 'user')
 }
 
 onBeforeUnmount(() => {

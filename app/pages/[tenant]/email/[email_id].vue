@@ -253,8 +253,7 @@ watch(format, (f) => {
 
 // 埋込み文字チップのドラッグ&ドロップ挿入。
 // custom MIME typeで搬送し、ネイティブのテキストドラッグ(スクロール等)と区別する。
-// text/plainも併せて搬送するので、ネイティブドロップがマウス位置のcaretに
-// マーカーを挿入する(自前の挿入・スクロール操作はしない)。
+// Chromeはtextareaへの標準ドロップ挿入を実装していないため自前挿入(caret位置)。
 const startEmbedDrag = (v: string, e: DragEvent) => {
     const marker = `((( ${v} )))`
     e.dataTransfer?.setData(EMBED_DRAG_TYPE, marker)
@@ -268,14 +267,28 @@ const onBodyDragOver = (e: DragEvent) => {
     if (e.dataTransfer?.types.includes(EMBED_DRAG_TYPE)) e.preventDefault()
 }
 
+let handledDrop: Event | null = null
+
 const onBodyDrop = (e: DragEvent) => {
-    // dropの標準挙動(textareaのcaretにtext/plainを挿入+input発火)に任せる。
-    // Vuetifyの二重発火やinput未発火のブラウザ対策として、valueをv-modelに
-    // 冪等に同期するだけ(挿入位置・caret・スクロールはブラウザ管理)。
-    if (!e.dataTransfer?.types.includes(EMBED_DRAG_TYPE)) return
+    // VuetifyのfilterInputAttrsがon*リスナーをtextareaとrootの両方に attachするため
+    // 同一イベントが2回発火する。イベント identity で一度だけ処理(二重挿入防止)。
+    if (handledDrop === e) return
+    const marker = e.dataTransfer?.getData(EMBED_DRAG_TYPE)
+    if (!marker) return
+    handledDrop = e
+    e.preventDefault()
+
     const el = e.target as HTMLTextAreaElement
+    const pos = typeof el.selectionStart === 'number' ? el.selectionStart : bodyText.value.length
+
+    // focusedのままvalueを再適用するとcaretが末尾へ移動しviewが末尾にスクロール
+    // する(「文の最後にスクロール」の正体)。insert前にblurしてスクロールを抑制し、
+    // 再適用後caretを挿入位置直後へ復元する(focusしない=余計なスクロールなし)。
+    const wasFocused = document.activeElement === el
+    if (wasFocused) el.blur()
+    bodyText.value = bodyText.value.slice(0, pos) + marker + bodyText.value.slice(pos)
     nextTick(() => {
-        bodyText.value = el.value
+        el.setSelectionRange(pos + marker.length, pos + marker.length)
     })
 }
 
