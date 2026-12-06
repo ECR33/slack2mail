@@ -257,6 +257,9 @@ const startEmbedDrag = (v: string, e: DragEvent) => {
 }
 
 const onBodyDrop = (e: DragEvent) => {
+    // VuetifyのfilterInputAttrsがon*リスナーをtextareaとrootの両方に attachするため、
+    // 同じイベントが2回発火する。先発でpreventDefault済みならスキップ(二重挿入防止)。
+    if (e.defaultPrevented) return
     const marker = e.dataTransfer?.getData('text/plain')
     if (!marker || !marker.startsWith('((( ')) return
     e.preventDefault()
