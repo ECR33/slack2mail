@@ -67,27 +67,19 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* ラッパー(div自体がQuillの.ql-containerになる)に確定heightを与える。
+   height:auto + :deep(.ql-container){min-height} はscoped选择器が自分自身に
+   効かず、%heightの親自動解決で下端がレイアウト高さを超えて重なる。
+   固定heightにより.v-colのフロウ高さが確定し、下の項目(埋込み文字等)と
+   重ならない。編集領域はcore.cssのoverflow-y:autoでスクロール。
+   toolbarはラッパーの sibling(直前に挿入)なのでフロウ高さには別枠で含まれる。 */
 .rich-editor {
     position: relative;
     margin-bottom: 12px;
-}
-
-.rich-editor :deep(.ql-container) {
-    min-height: 280px;
-    font-size: 0.9rem;
+    height: 340px;
 }
 
 .rich-editor :deep(.ql-editor) {
-    min-height: 240px;
-}
-
-.rich-editor :deep(.ql-toolbar) {
-    border-radius: 6px 6px 0 0;
-}
-
-/* 画像・動画ボタンは常に非表示(toolbar設定からも除外) */
-.rich-editor :deep(.ql-image),
-.rich-editor :deep(.ql-video) {
-    display: none !important;
+    font-size: 0.9rem;
 }
 </style>
