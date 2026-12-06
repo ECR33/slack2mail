@@ -61,7 +61,7 @@
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
                 <span class="text-caption text-grey-darken-1 mr-2">埋込み文字(本文やエディタにドラッグして挿入):</span>
                 <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1"
-                    :disabled="!editable" draggable="true" @dragstart="startEmbedDrag(v, $event)">((( {{ v }}
+                    :disabled="!editable" :draggable="true" @dragstart="startEmbedDrag(v, $event)">((( {{ v }}
                     )))</v-chip>
             </v-col>
         </v-row>
