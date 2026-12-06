@@ -1210,7 +1210,7 @@ export const getSlackChatMessage = (email: Email, target_count: number | null = 
             block_id: "web_edit",
             text: {
                 type: "mrkdwn",
-                text: `<${edit_url}|:desktop_computer: Webで編集>(添付の追加・削除はWebで行えます)`
+                text: `<${edit_url}|:desktop_computer: Webで編集>(添付はWebで)`
             }
         })
     }

@@ -10,7 +10,8 @@
                         形式を<b>HTML</b>にするとリッチテキスト(Quill)でHTMLメールを作成できます(Slackでは作れません)。<br>
                         保存すると内容が変わったため<b>承認はリセットされます</b>(Slackの「編集」と同じ動き)。<br>
                         添付ファイルの追加・削除はWebでのみ可能です(SlackモーダルにはアップロードUIがありません)。<br>
-                        「プレビュー」は宛先条件に一致する1件のレコードで埋込み文字((( 変数名 )))を解決した結果を表示します。
+                        「プレビュー」は宛先条件に一致する1件のレコードで埋込み文字((( 変数名 )))を解決した結果を表示します。<br>
+                        ((( QR:変数名 )))で変数に応じたQRコードを生成して添付します。
                     </template>
                 </v-expansion-panel>
             </v-expansion-panels>
@@ -67,15 +68,9 @@
                 </div>
             </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
-                <span class="text-caption text-grey-darken-1 mr-2">埋込み文字(本文やエディタにドラッグして挿入):</span>
+                <span class="text-caption text-grey-darken-1 mr-2">埋込み文字(ドラッグして挿入):</span>
                 <v-chip v-for="v in embeddedVarNames" :key="v" size="x-small" variant="tonal" class="mr-1"
                     :disabled="!editable" :draggable="true" @dragstart="startEmbedDrag(v, $event)">((( {{ v }}
-                    )))</v-chip>
-            </v-col>
-            <v-col v-if="embeddedVarNames.length > 0" cols="12">
-                <span class="text-caption text-grey-darken-1 mr-2">QR埋込み文字(ドラッグで挿入。送信時にそのレコードの値からQRコード画像になります):</span>
-                <v-chip v-for="v in embeddedVarNames" :key="'qr-' + v" size="x-small" variant="tonal" class="mr-1"
-                    :disabled="!editable" :draggable="true" @dragstart="startQrEmbedDrag(v, $event)">QR((( {{ v }}
                     )))</v-chip>
             </v-col>
         </v-row>
