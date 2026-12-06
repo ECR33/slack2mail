@@ -13,6 +13,7 @@ import { parseEmbededHtml, normalizeQuillHtml } from '#shared/utils/html'
 export default defineEventHandler(async event => {
     const body = await readBody(event)
     const tenantId = body?.tenant_id ?? ''
+    const emailId = typeof body?.email_id === 'string' ? body.email_id : ''
     const eventName = body?.event_name ?? ''
     const filter = Array.isArray(body?.filter) ? body.filter : []
     const filterMode = body?.filter_mode === 'or' ? 'or' : 'and'
@@ -22,8 +23,16 @@ export default defineEventHandler(async event => {
 
     const { adminClient } = await requireTenantMembership(event, tenantId)
 
+    // プレビューでは cid: 参照をダウンロードAPIのURLに置換して画像を表示する
+    // (送信時はMailComposerがcidパートを突き合わせる)。
+    const cidToUrl = (html: string): string => {
+        if (!emailId) return html
+        return html.replace(/src="cid:([A-Za-z0-9_-]+)"/g, (_m, id: string) =>
+            `src="/api/email-attachments/download?tenant_id=${encodeURIComponent(tenantId)}&email_id=${encodeURIComponent(emailId)}&attachment_id=${encodeURIComponent(id)}"`)
+    }
+
     if (!eventName) {
-        return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? normalizeQuillHtml(htmlRaw) : null }
+        return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? cidToUrl(normalizeQuillHtml(htmlRaw)) : null }
     }
 
     const count = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
@@ -35,6 +44,6 @@ export default defineEventHandler(async event => {
         target_info: sample?.email_addr ?? null,
         subject: parseEmbeded(subject, embeded),
         body: parseEmbeded(text, embeded),
-        html: htmlRaw ? parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded) : null
+        html: htmlRaw ? cidToUrl(parseEmbededHtml(normalizeQuillHtml(htmlRaw), embeded)) : null
     }
 })

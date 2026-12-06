@@ -68,4 +68,25 @@ describe('HTMLメールRFC822(MailComposer)', () => {
         const messageId = await getMessageId(raw)
         expect(messageId).not.toEqual('')
     })
+
+    it('cid付き添付でmultipart/relatedが生成されhtmlのcid参照と対応する', async () => {
+        const raw = await createRawMessage({
+            from: '"sender" <sender@example.com>',
+            to: 'user@example.com',
+            subject: 'CID画像テスト',
+            text: '平文',
+            html: '<p><img src="cid:ABC123" alt="img"></p>',
+            replyTo: 'sender@example.com',
+            attachments: [{ filename: 'img.png', content: Buffer.from('fake'), contentType: 'image/png', cid: 'ABC123' }]
+        })
+        const rawText = raw.toString()
+        expect(rawText).toContain('multipart/related')
+        expect(rawText).toContain('Content-ID: <ABC123>')
+
+        const parsed = await simpleParser(raw)
+        // mailparserはrelated添付をhtml内でdata URIに展開して表示する。
+        // cid対応はrawのContent-IDとparsed.attachments.contentIdで確認する。
+        expect(parsed.attachments?.[0]?.contentId).toBe('ABC123')
+        expect(parsed.attachments?.[0]?.filename).toBe('img.png')
+    })
 })

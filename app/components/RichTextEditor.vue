@@ -31,6 +31,20 @@ onMounted(async () => {
     const { default: QuillClass } = await import('quill')
     await import('quill/dist/quill.snow.css')
 
+    // cid: 画像(本文埋め込み画像)を通すためのImageフォーマット上書き。
+    // Quill純正のsanitizeはhttp/https/dataしか通さず、matchも拡張子/base64のみ。
+    const BaseImage = QuillClass.import('formats/image') as any
+    class CidImage extends BaseImage {
+        static sanitize(url: string) {
+            if (/^cid:[A-Za-z0-9_-]+$/.test(url)) return url
+            return BaseImage.sanitize(url)
+        }
+        static match(url: string) {
+            return BaseImage.match(url) || /^cid:[A-Za-z0-9_-]+$/.test(url)
+        }
+    }
+    QuillClass.register('formats/image', CidImage, true)
+
     quill = new QuillClass(editorEl.value, {
         theme: 'snow',
         modules: {
@@ -94,6 +108,17 @@ const onDrop = (e: DragEvent) => {
 
     quill.insertText(index, marker, 'user')
 }
+
+// カーソル位置(選択がなければ末尾)にHTML(例: <img src="cid:...">)を挿入する。
+const insertHtml = (html: string) => {
+    if (!quill) return
+    const sel = quill.getSelection()
+    const index = sel?.index ?? Math.max(0, (quill.getLength() ?? 1) - 1)
+    quill.clipboard.dangerouslyPasteHTML(index, html)
+    quill.setFocus()
+}
+
+defineExpose({ insertHtml })
 
 onBeforeUnmount(() => {
     quill = null

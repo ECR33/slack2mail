@@ -53,10 +53,17 @@
                 </template>
             </v-col>
             <v-col v-else cols="12">
-                <RichTextEditor v-model="htmlContent" @update:plain-text="plainText = $event" />
+                <RichTextEditor ref="richEditorRef" v-model="htmlContent" @update:plain-text="plainText = $event" />
                 <p class="text-caption text-grey-darken-1">
                     HTML版を作成します。Slackの表示とテキストフォールバックには、この内容の平文が自動で使われます。
                 </p>
+                <div v-if="editable && inlineImages.length > 0" class="mt-1">
+                    <span class="text-caption text-grey-darken-1 mr-2">本文画像(クリックでカーソル位置に挿入):</span>
+                    <v-chip v-for="img in inlineImages" :key="img.id" size="x-small" variant="tonal" class="mr-1"
+                        @click="insertInlineImage(img)">
+                        <v-icon icon="mdi-image" size="x-small" class="mr-1" />{{ img.filename }}
+                    </v-chip>
+                </div>
             </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
                 <span class="text-caption text-grey-darken-1 mr-2">埋込み文字(本文やエディタにドラッグして挿入):</span>
@@ -121,10 +128,11 @@
                 <v-list v-if="attachments.length > 0" density="compact">
                     <v-list-item v-for="a in attachments" :key="a.id">
                         <template v-slot:prepend>
-                            <v-icon icon="mdi-paperclip" />
+                            <v-icon :icon="a.inline ? 'mdi-image' : 'mdi-paperclip'" />
                         </template>
                         <v-list-item-title>{{ a.filename }}</v-list-item-title>
-                        <v-list-item-subtitle>{{ formatSize(a.size) }} / {{ a.mimetype }}</v-list-item-subtitle>
+                        <v-list-item-subtitle>{{ formatSize(a.size) }} / {{ a.mimetype }}{{ a.inline ? ' / 本文画像(CID埋め込み)' : ''
+                            }}</v-list-item-subtitle>
                         <template v-slot:append>
                             <v-btn :href="downloadUrl(a.id)" size="small" variant="text" icon="mdi-download"
                                 aria-label="ダウンロード" />
@@ -133,11 +141,17 @@
                         </template>
                     </v-list-item>
                 </v-list>
-                <div v-if="editable" class="mt-2">
+                <div v-if="editable" class="mt-2 d-flex gap-2 flex-wrap">
                     <input ref="fileInput" type="file" style="display: none" @change="uploadAttachment" />
+                    <input ref="imageFileInput" type="file" accept="image/*" style="display: none"
+                        @change="uploadImage" />
                     <v-btn variant="outlined" prepend-icon="mdi-upload" :loading="uploading"
                         @click="fileInput?.click()">
                         添付を追加
+                    </v-btn>
+                    <v-btn variant="outlined" prepend-icon="mdi-image-plus" :loading="uploading"
+                        @click="imageFileInput?.click()">
+                        本文画像を追加(HTML)
                     </v-btn>
                 </div>
             </v-col>
@@ -178,7 +192,7 @@
 <script setup lang="ts">
 import { DateTime } from 'luxon'
 import { parseAttachmentMetas, formatSize, MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES, MAX_ATTACHMENT_COUNT, type AttachmentMeta } from '#shared/utils/attachments'
-import { plainToHtml, EMBED_DRAG_TYPE } from '#shared/utils/html'
+import { plainToHtml, EMBED_DRAG_TYPE, htmlEscape } from '#shared/utils/html'
 import { getEventNames, getReceipientGroupMenuData, getEmbededVarNames } from '#shared/utils/supabase'
 import type { Email } from '~~/shared/types'
 
@@ -207,6 +221,7 @@ const recipientGroups = ref<{ column_name: string; column_values: string[] }[]>(
 const embeddedVarNames = ref<string[]>([])
 
 const attachments = ref<AttachmentMeta[]>([])
+const inlineImages = computed(() => attachments.value.filter(a => a.inline))
 const loading = ref(true)
 const saving = ref(false)
 const uploading = ref(false)
@@ -219,6 +234,8 @@ const previewBody = ref('')
 const previewHtml = ref<string | null>(null)
 const previewTargetInfo = ref<string | null | undefined>(undefined)
 const fileInput = ref<HTMLInputElement | null>(null)
+const imageFileInput = ref<HTMLInputElement | null>(null)
+const richEditorRef = ref<{ insertHtml: (html: string) => void } | null>(null)
 
 const snackbarQueue = ref()
 const snackbarMessages = ref<{ text: string, color: string }[]>([])
@@ -463,6 +480,7 @@ const requestPreview = async () => {
         method: 'POST',
         body: {
             tenant_id,
+            email_id,
             event_name: eventName.value,
             filter: buildFilter(),
             filter_mode: filterMode.value,
@@ -525,6 +543,39 @@ const uploadAttachment = async (e: Event) => {
         uploading.value = false
         input.value = ''
     }
+}
+
+// 本文画像(HTML)追加。inline=1でアップロードし、送信時はCIDパートになる。
+const uploadImage = async (e: Event) => {
+    const input = e.target as HTMLInputElement
+    const file = input.files?.[0]
+    if (!file) return
+    uploading.value = true
+    try {
+        const fd = new FormData()
+        fd.append('tenant_id', tenant_id)
+        fd.append('email_id', email_id)
+        fd.append('inline', '1')
+        fd.append('file', file)
+        const res = await $fetch<{ attachments: AttachmentMeta[] }>('/api/email-attachments/upload', {
+            method: 'POST',
+            body: fd
+        })
+        attachments.value = res.attachments
+        await load() // 承認リセット後のステータスを反映
+        addMessage('success', `本文画像 '${file.name}' を追加しました。`)
+    } catch (err: any) {
+        addMessage('error', `本文画像の追加に失敗しました: ${err?.data?.message ?? err?.message ?? ''}`)
+    } finally {
+        uploading.value = false
+        input.value = ''
+    }
+}
+
+// エディタのカーソル位置にcid参照の<img>を挿入する。
+// 送信時はMailComposerがcid:参照と添付(CIDパート)を突き合わせる。
+const insertInlineImage = (img: AttachmentMeta) => {
+    richEditorRef.value?.insertHtml(`<img src="cid:${img.id}" alt="${htmlEscape(img.filename)}">`)
 }
 
 const removeAttachment = async (attachmentId: string) => {

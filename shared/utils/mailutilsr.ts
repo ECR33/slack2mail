@@ -36,6 +36,8 @@ export type MailAttachment = {
     filename: string
     content: Buffer
     contentType?: string
+    /** HTML本文の <img src="cid:..."> に対応付けるcontentId(multipart/related) */
+    cid?: string
 }
 
 

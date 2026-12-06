@@ -70,7 +70,10 @@ export default defineTask({
                         attachments.push({
                             filename: meta.filename,
                             content: Buffer.from(await data.arrayBuffer()),
-                            contentType: meta.mimetype
+                            contentType: meta.mimetype,
+                            // HTML本文の<img src="cid:<id>">に対応付ける(CID画像)。
+                            // MailComposerがhtmlのcid参照と突き合わせてmultipart/relatedを作る。
+                            ...(meta.inline ? { cid: meta.id } : {})
                         })
                     }
                 } catch (error) {

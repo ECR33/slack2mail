@@ -19,6 +19,13 @@ describe('添付メタデータ', () => {
         expect(parseAttachmentMetas([good, { id: 'x' }, null, { path: 'p', filename: 'f', size: 'big' }])).toEqual([good])
     })
 
+    it('parseAttachmentMetas: inline(本文画像)フラグを保持する', () => {
+        const img = { id: '01IMG', path: 't1/e1/01IMG', filename: 'photo.png', mimetype: 'image/png', size: 500, uploaded_at: '2026-12-06T00:00:00Z', inline: true }
+        expect(parseAttachmentMetas([img])).toEqual([img])
+        expect(parseAttachmentMetas([img])[0].inline).toBe(true)
+        expect(parseAttachmentMetas([{ id: '01A', path: 'p', filename: 'f', mimetype: 'application/pdf', size: 1, uploaded_at: '' }])[0].inline).toBeUndefined()
+    })
+
     it('sanitizeFilename: パス区切り・改行を除去', () => {
         expect(sanitizeFilename('folder/a b.pdf')).toBe('a b.pdf')
         expect(sanitizeFilename('a\r\nb')).toBe('a__b')

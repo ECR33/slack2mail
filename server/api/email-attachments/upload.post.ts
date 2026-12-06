@@ -21,6 +21,8 @@ export default defineEventHandler(async event => {
     // nitropackのmultipart partにはtext()がないためdata.toString()で抽出する
     const tenantId = parts?.find(p => p.name === 'tenant_id')?.data?.toString() ?? ''
     const emailId = parts?.find(p => p.name === 'email_id')?.data?.toString() ?? ''
+    // inline=1 はHTML本文に埋める画像(CID添付)。image/*のみ受け付ける
+    const inline = parts?.find(p => p.name === 'inline')?.data?.toString() === '1'
     const filePart = parts?.find(p => p.name === 'file')
     if (!filePart?.data || filePart.data.length === 0) {
         throw createError({ statusCode: 400, message: 'ファイルがありません' })
@@ -50,6 +52,9 @@ export default defineEventHandler(async event => {
     const path = storagePath(tenantId, emailId, attachmentId)
     const filename = sanitizeFilename(filePart.filename ?? 'attachment')
     const mimetype = filePart.type ?? 'application/octet-stream'
+    if (inline && !mimetype.startsWith('image/')) {
+        throw createError({ statusCode: 400, message: '本文画像は画像ファイル(image/*)のみです' })
+    }
 
     const { error: uploadError } = await adminClient.storage
         .from(ATTACHMENT_BUCKET)
@@ -65,7 +70,8 @@ export default defineEventHandler(async event => {
         filename,
         mimetype,
         size: filePart.data.length,
-        uploaded_at: DateTime.now().toISO()
+        uploaded_at: DateTime.now().toISO(),
+        ...(inline ? { inline: true } : {})
     }
 
     // 承認リセット(Slackモーダル編集時のview_submissionと同じ挙動)

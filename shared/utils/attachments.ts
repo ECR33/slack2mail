@@ -31,6 +31,8 @@ export type AttachmentMeta = {
     mimetype: string
     size: number        // bytes
     uploaded_at: string // ISO
+    /** HTML本文に埋める画像(true)。送信時はmultipart/relatedのCIDパートになる */
+    inline?: boolean
 }
 
 /**
