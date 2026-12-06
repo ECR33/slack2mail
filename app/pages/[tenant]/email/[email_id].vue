@@ -42,7 +42,15 @@
             </v-col>
             <v-col v-if="format === 'text'" cols="12">
                 <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined" density="compact"
-                    hide-details rows="12" :disabled="!editable" @dragover="onBodyDragOver" @drop="onBodyDrop" />
+                    hide-details rows="12" :disabled="!editable" :readonly="htmlLocked" @dragover="onBodyDragOver"
+                    @drop="onBodyDrop" />
+                <template v-if="htmlLocked">
+                    <p class="text-caption text-grey-darken-1 mt-1">
+                        HTML版の平文表示(ミラー)です。編集はHTMLエディタで行ってください。
+                    </p>
+                    <v-btn size="small" variant="tonal" color="warning" class="mt-1" :disabled="!editable"
+                        @click="discardHtml">HTMLを捨ててテキスト編集に戻す</v-btn>
+                </template>
             </v-col>
             <v-col v-else cols="12">
                 <RichTextEditor v-model="htmlContent" @update:plain-text="plainText = $event" />
@@ -246,13 +254,21 @@ const downloadUrl = (attachmentId: string) =>
     `/api/email-attachments/download?tenant_id=${encodeURIComponent(tenant_id)}&email_id=${encodeURIComponent(email_id)}&attachment_id=${encodeURIComponent(attachmentId)}`
 
 watch(format, (f) => {
-    // text→html: 初回のみ平文→HTML変換(改行を<br>で維持)。html→text: Quill平文を本文へ反映
-    // text→html: テキストがHTMLの平文版(plainText)と一致するならHTMLを維持。
-    // テキスト編集で食い違った場合は初回変換と同じ平文→HTMLで反映する
-    // (放置すると保存時にHTML版が優先されテキスト編集が黙って失われる)。
-    if (f === 'html' && (!htmlContent.value || bodyText.value !== plainText.value)) htmlContent.value = plainToHtml(bodyText.value)
+    // text→html: HTML未作成なら初回のみ平文→HTML変換。HTMLがあればそのまま維持
+    // (HTMLが単一の正。テキスト欄はミラー表示で編集不可)。
+    // html→text: Quill平文を本文(ミラー)へ反映。
+    if (f === 'html' && !htmlContent.value) htmlContent.value = plainToHtml(bodyText.value)
     if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
 })
+
+// HTML編集中(HTMLが存在しスイッチoff)はテキスト欄をミラー(read-only)にする。
+const htmlLocked = computed(() => format.value === 'text' && !!htmlContent.value)
+
+// HTMLを捨ててテキスト編集に戻る(明示的なルート)。
+const discardHtml = () => {
+    htmlContent.value = ''
+    plainText.value = ''
+}
 
 // 埋込み文字チップのドラッグ&ドロップ挿入。
 // custom MIME typeで搬送し、ネイティブのテキストドラッグ(スクロール等)と区別する。
@@ -276,6 +292,7 @@ const onBodyDrop = (e: DragEvent) => {
     // VuetifyのfilterInputAttrsがon*リスナーをtextareaとrootの両方に attachするため
     // 同一イベントが2回発火する。イベント identity で一度だけ処理(二重挿入防止)。
     if (handledDrop === e) return
+    if (htmlLocked.value) return // ミラー欄(read-only)では挿入しない
     const marker = e.dataTransfer?.getData(EMBED_DRAG_TYPE)
     if (!marker) return
     handledDrop = e
