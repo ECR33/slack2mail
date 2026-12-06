@@ -1,11 +1,15 @@
 <template>
-    <div ref="editorEl" class="rich-editor" @dragover.prevent @drop.prevent="onDrop"></div>
+    <!-- .prevent修飾子はhandler前にpreventDefaultするので使わない。
+        埋込みチップ(custom type)のときだけpreventDefaultし、
+        テキストドラッグ等のネイティブ挙動(Quill内部ドラッグ)は妨げない -->
+    <div ref="editorEl" class="rich-editor" @dragover="onDragOver" @drop="onDrop"></div>
 </template>
 
 <script setup lang="ts">
 // Quillはブラウザ専用ライブラリなので SSR では import せず、onMounted で動的 import する。
 // 統合はマウント+innerHTML/getText のみ(第三方のVueラッパーは使わない)。
 import type Quill from 'quill'
+import { EMBED_DRAG_TYPE } from '#shared/utils/html'
 
 const props = defineProps<{
     modelValue?: string | null
@@ -61,10 +65,15 @@ watch(() => props.modelValue, (v) => {
     }
 })
 
-// 埋込み文字チップ(text/plainで'((( 名 )))')をドロップ位置に挿入する。
+// 埋込み文字チップ(custom typeで'((( 名 )))')をドロップ位置に挿入する。
+// custom typeのドラッグだけ扱い、Quill内部テキストドラッグ等のネイティブ挙動は妨げない。
 // ドロップ地点のDOM caretをQuillの選択に写してからinsertTextする。
+const onDragOver = (e: DragEvent) => {
+    if (e.dataTransfer?.types.includes(EMBED_DRAG_TYPE)) e.preventDefault()
+}
+
 const onDrop = (e: DragEvent) => {
-    const marker = e.dataTransfer?.getData('text/plain')
+    const marker = e.dataTransfer?.getData(EMBED_DRAG_TYPE)
     if (!marker || !quill) return
     e.preventDefault()
 

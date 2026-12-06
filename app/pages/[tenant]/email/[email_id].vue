@@ -42,7 +42,7 @@
             </v-col>
             <v-col v-if="format === 'text'" cols="12">
                 <v-textarea v-model="bodyText" label="本文" placeholder="メールの本文" variant="outlined" density="compact"
-                    hide-details rows="12" :disabled="!editable" @dragover.prevent @drop.prevent="onBodyDrop" />
+                    hide-details rows="12" :disabled="!editable" @dragover="onBodyDragOver" @drop="onBodyDrop" />
             </v-col>
             <v-col v-else cols="12">
                 <RichTextEditor v-model="htmlContent" @update:plain-text="plainText = $event" />
@@ -175,7 +175,7 @@
 <script setup lang="ts">
 import { DateTime } from 'luxon'
 import { parseAttachmentMetas, formatSize, MAX_ATTACHMENT_FILE_BYTES, MAX_ATTACHMENT_TOTAL_BYTES, MAX_ATTACHMENT_COUNT, type AttachmentMeta } from '#shared/utils/attachments'
-import { plainToHtml } from '#shared/utils/html'
+import { plainToHtml, EMBED_DRAG_TYPE } from '#shared/utils/html'
 import { getEventNames, getReceipientGroupMenuData, getEmbededVarNames } from '#shared/utils/supabase'
 import type { Email } from '~~/shared/types'
 
@@ -251,17 +251,31 @@ watch(format, (f) => {
     if (f === 'text' && plainText.value.trim()) bodyText.value = plainText.value
 })
 
-// 埋込み文字チップのドラッグ&ドロップ挿入(text/plainにマーカーを入れて搬送する)
+// 埋込み文字チップのドラッグ&ドロップ挿入。
+// custom MIME typeで搬送し、ネイティブのテキストドラッグ(スクロール等)と区別する。
+// text/plainも併せて搬送するので、他の入力欄へのドロップでは素のマーカー文字が入る。
 const startEmbedDrag = (v: string, e: DragEvent) => {
-    e.dataTransfer?.setData('text/plain', `((( ${v} )))`)
+    const marker = `((( ${v} )))`
+    e.dataTransfer?.setData(EMBED_DRAG_TYPE, marker)
+    e.dataTransfer?.setData('text/plain', marker)
 }
 
+const onBodyDragOver = (e: DragEvent) => {
+    // custom typeのときだけpreventDefault(Vueの.prevent修飾子はhandler前に発火するので
+    // 関数内で制御し、ネイティブのテキストドラッグ/スクロール挙動を妨げない)。
+    // Vuetifyがroot/textarea両方にリスナーをattachするが、preventDefaultの重複は無害。
+    if (e.dataTransfer?.types.includes(EMBED_DRAG_TYPE)) e.preventDefault()
+}
+
+let handledDrop: Event | null = null
+
 const onBodyDrop = (e: DragEvent) => {
-    // VuetifyのfilterInputAttrsがon*リスナーをtextareaとrootの両方に attachするため、
-    // 同じイベントが2回発火する。先発でpreventDefault済みならスキップ(二重挿入防止)。
-    if (e.defaultPrevented) return
-    const marker = e.dataTransfer?.getData('text/plain')
-    if (!marker || !marker.startsWith('((( ')) return
+    // VuetifyのfilterInputAttrsがon*リスナーをtextareaとrootの両方に attachするため
+    // 同一イベントが2回発火する。イベント identity で一度だけ処理(二重挿入防止)。
+    if (handledDrop === e) return
+    const marker = e.dataTransfer?.getData(EMBED_DRAG_TYPE)
+    if (!marker) return
+    handledDrop = e
     e.preventDefault()
     const el = e.target as HTMLTextAreaElement
     const value = bodyText.value

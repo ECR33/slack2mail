@@ -75,6 +75,9 @@ export const normalizeQuillHtml = (html: string | null | undefined): string => {
     return out
 }
 
+/** 埋込み文字チップのドラッグ搬送に使うcustom MIME type(ネイティブテキストドラッグと区別する) */
+export const EMBED_DRAG_TYPE = 'application/x-s2m-embed'
+
 /**
  * 平文テキストを初回HTML変換する(改行を<br>に、特殊文字をエスケープ)。
  * テキストのみメールをWebでHTML編集に切り替えたとき、見栄え(改行)を維持するための
