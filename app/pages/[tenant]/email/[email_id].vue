@@ -82,8 +82,17 @@
                     hide-details :disabled="!editable" />
             </v-col>
         </v-row>
+        <v-row>
+            <v-col cols="auto" sm="auto">
+                <v-btn variant="tonal" prepend-icon="mdi-account-multiple-outline" :loading="counting"
+                    @click="showCount">送信対象件数: {{ targetCount ?? '-' }}</v-btn>
+            </v-col>
+            <v-col cols="auto" sm="auto">
+                <v-btn color="primary" variant="tonal" prepend-icon="mdi-eye-outline" :loading="previewing"
+                    @click="openPreview">プレビュー</v-btn>
+            </v-col>
+        </v-row>
 
-        <h3>送信予定</h3>
         <v-row class="align-center">
             <v-col cols="12" sm="4">
                 <v-select v-model="scheduleMode" label="送信予定" :items="scheduleModeItems" item-title="name"
@@ -93,12 +102,8 @@
                 <v-text-field v-model="scheduleLocal" label="日時" type="datetime-local" variant="outlined"
                     density="compact" hide-details :disabled="!editable" />
             </v-col>
-            <v-col cols="12" class="text-caption text-grey-darken-1">
-                「自動設定」は承認の5分後に送信されます(Slackと同じ)。
-            </v-col>
         </v-row>
 
-        <h3>確認者数</h3>
         <v-row>
             <v-col cols="12" sm="4">
                 <v-select v-model="approvalBorder" label="確認者数" :items="[5, 4, 3, 2, 1]" variant="outlined"
@@ -106,27 +111,11 @@
             </v-col>
         </v-row>
 
-        <h3>確認・送信</h3>
-        <v-row class="align-center">
-            <v-col cols="12" sm="auto">
-                <v-btn color="primary" variant="tonal" prepend-icon="mdi-eye-outline" :loading="previewing"
-                    @click="openPreview">プレビュー</v-btn>
-            </v-col>
-            <v-col cols="12" sm="auto">
-                <v-btn variant="tonal" prepend-icon="mdi-account-multiple-outline" :loading="counting"
-                    @click="showCount">送信対象件数: {{ targetCount ?? '-' }}</v-btn>
-            </v-col>
-            <v-col cols="12" sm="auto">
-                <v-btn v-if="editable" color="primary" :loading="saving" @click="save">保存(承認はリセットされます)</v-btn>
-                <v-btn v-else disabled>ステータス '{{ email.status }}' は編集できません</v-btn>
-            </v-col>
-        </v-row>
-
-        <h3>添付ファイル({{ attachments.length }}個)</h3>
         <v-row>
             <v-col cols="12">
                 <p class="text-caption text-grey-darken-1">
-                    上限: 1ファイル {{ formatSize(MAX_ATTACHMENT_FILE_BYTES) }} / 合計 {{ formatSize(MAX_ATTACHMENT_TOTAL_BYTES)
+                    添付ファイル({{ attachments.length }}個) 上限: 1ファイル {{ formatSize(MAX_ATTACHMENT_FILE_BYTES) }} / 合計 {{
+                        formatSize(MAX_ATTACHMENT_TOTAL_BYTES)
                     }} / {{ MAX_ATTACHMENT_COUNT }}個まで
                 </p>
                 <v-list v-if="attachments.length > 0" density="compact">
@@ -151,6 +140,12 @@
                         添付を追加
                     </v-btn>
                 </div>
+            </v-col>
+        </v-row>
+        <v-row>
+            <v-col cols="12" sm="auto">
+                <v-btn v-if="editable" color="primary" :loading="saving" @click="save">保存</v-btn>
+                <v-btn v-else disabled>ステータス '{{ email.status }}' は編集できません</v-btn>
             </v-col>
         </v-row>
 
