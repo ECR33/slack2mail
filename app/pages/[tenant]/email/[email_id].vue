@@ -47,8 +47,8 @@
                 </p>
             </v-col>
             <v-col cols="12" sm="4">
-                <v-select v-model="format" label="形式" :items="formatItems" item-title="name" item-value="value"
-                    variant="outlined" density="compact" hide-details :disabled="!editable" />
+                <v-switch :model-value="format === 'html'" label="HTML形式" hide-details :disabled="!editable"
+                    @update:model-value="format = $event ? 'html' : 'text'" />
             </v-col>
             <v-col v-if="embeddedVarNames.length > 0" cols="12">
                 <span class="text-caption text-grey-darken-1 mr-2">埋込み文字:</span>
@@ -219,10 +219,6 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const snackbarQueue = ref()
 const snackbarMessages = ref<{ text: string, color: string }[]>([])
 
-const formatItems = [
-    { name: 'テキスト', value: 'text' },
-    { name: 'HTML(リッチテキスト)', value: 'html' },
-]
 const filterModeItems = [
     { name: 'すべての条件に一致 (AND)', value: 'and' },
     { name: 'いずれかの条件に一致 (OR)', value: 'or' },
