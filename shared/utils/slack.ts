@@ -1185,7 +1185,7 @@ export const getSlackChatMessage = (email: Email, target_count: number | null = 
             block_id: "mail_format",
             text: {
                 type: "mrkdwn",
-                text: "*形式*: :e-mail: HTMLメール(テキスト版も併送されます。HTMLの確認はWebプレビューで)"
+                text: "*形式*: :e-mail: HTMLメール(確認はWebで)"
             }
         })
     }
