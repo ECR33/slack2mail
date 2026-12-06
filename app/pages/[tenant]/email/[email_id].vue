@@ -175,8 +175,12 @@
                         検索条件に一致するレコードの例: {{ previewTargetInfo }}
                     </div>
                     <div class="text-subtitle-1 mb-2">{{ previewSubject }}</div>
-                    <!-- HTML版はsandbox iframeで表示(スクリプト実行禁止) -->
-                    <iframe v-if="previewHtml" class="mail-preview-frame" sandbox="" :srcdoc="previewHtml" />
+                    <!-- HTML版はsandbox iframeで表示。sandbox=""(opaque origin)だと
+                        画像GETがcross-site扱いでSupabaseセッションcookieが送られず
+                        download APIが401になる。allow-same-originのみ許可すれば
+                        cookieが送られ画像が表示される(スクリプトはsandbox既定で禁止、
+                        normalizeQuillHtmlでもscript除去済み)。 -->
+                    <iframe v-if="previewHtml" class="mail-preview-frame" sandbox="allow-same-origin" :srcdoc="previewHtml" />
                     <pre v-else class="mail-preview">{{ previewBody }}</pre>
                 </v-card-text>
                 <v-card-actions>
