@@ -43,6 +43,30 @@ supabase db push
 supabase db dump --local --data-only > supabase/seed.sql
 ```
 
+## 本番schemaとのズレ(本番を正とする)
+
+DashboardのSQLエディタで直接適用した関数はマイグレーション履歴に入らないため、
+`supabase/migrations/` と本番の関数signatureがズレることがある。
+`supabase/snippets/` に覚書が残るが gitignoreされているので、**本番に適用したSQLは必ず
+マイグレーションファイルにも写す**(本番を正とする)。
+
+ズレの確認はPostgRESTのschema cacheに対するread-only probeで行う(書き込み发生在さない)。
+
+```bash
+# 関数signatureの確認: 存在しないtenant_id + 不正なuuidで引数解決だけを試す
+curl -s -X POST "$URL/rest/v1/rpc/claim_pending_sent_targets" \
+  -H "apikey: $SERVICE_ROLE" -H "Authorization: Bearer $SERVICE_ROLE" \
+  -H "Content-Type: application/json" \
+  -d '{"p_tenant_id":"not-a-uuid","p_email_id":"probe","p_limit":1}'
+#   uuidのparseエラー(22P02)が返る = そのsignatureの関数が存在する
+#   PGRST202が返る = そのsignatureは存在しない(hintに候補signatureが出る)
+```
+
+関数本体のテキストはこの方法では取得できない(dumpするにはSupabase CLIまたは
+Management APIのaccess tokenが必要)。そのため本番へ `db push` するマイグレーションは、
+「関数が存在しない環境でのみ作成する」guardを付けて既存の関数定義を上書きしないようにする
+(`supabase/migrations/20261216213000_claim_pending_sent_targets_limit.sql` が例)。
+
 ## 型定義
 
 ### 型定義ファイル生成

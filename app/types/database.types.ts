@@ -678,7 +678,7 @@ export type Database = {
         Returns: Json
       }
       claim_pending_sent_targets: {
-        Args: { p_email_id: string; p_tenant_id: string }
+        Args: { p_email_id: string; p_limit: number; p_tenant_id: string }
         Returns: {
           email_id: string
           embeded_values: Json | null

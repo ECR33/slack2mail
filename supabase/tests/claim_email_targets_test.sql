@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(28);
+select plan(30);
 
 -- ============================================================
 -- Fixtures
@@ -105,7 +105,7 @@ select throws_ok(
 
 select throws_ok(
   $$ select public.claim_pending_sent_targets(
-       '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1'
+       '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1', 100
      ) $$,
   'claim_pending_sent_targets is only allowed for service_role callers',
   'authenticatedロールからのclaim_pending_sent_targets呼び出しは拒否される'
@@ -348,7 +348,7 @@ select throws_ok(
 
 create temporary table t_pending1 as
 select * from public.claim_pending_sent_targets(
-  '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1'
+  '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1', 100
 );
 
 select is(
@@ -365,13 +365,31 @@ select is(
 
 create temporary table t_pending1_retry as
 select * from public.claim_pending_sent_targets(
-  '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1'
+  '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-1', 100
 );
 
 select is(
   (select count(*)::int from t_pending1_retry),
   0,
   '2回目のclaim_pending_sent_targetsは対象なし(0件)を返す(二重送信防止)'
+);
+
+-- p_limit: 1回のclaim件数を制限する(本番の3引数signature。env LIMITがここに入る)
+create temporary table t_pending_limit as
+select * from public.claim_pending_sent_targets(
+  '11111111-1111-1111-1111-111111111111'::uuid, 'email-claim-test-2', 3
+);
+
+select is(
+  (select count(*)::int from t_pending_limit),
+  3,
+  'p_limit=3では3件だけclaimされる(email-claim-test-2の5件から)'
+);
+
+select is(
+  (select count(*)::int from public.sent_emails where email_id = 'email-claim-test-2' and status = 'approved'),
+  2,
+  'p_limit未到達の2件はapprovedのまま残り次回claimされる'
 );
 
 select * from finish();

@@ -444,51 +444,6 @@ export const getTargetEmails = async (tenant_id: string, event_name: string, fil
 }
 
 
-// TODO: たぶん使わない
-export const resolveEmailTargets = async (
-    email: Email,
-    supabase: SupabaseClient
-): Promise<{ shouldProcess: boolean; targets: SentEmail[] }> => {
-
-    console.log('email.status', email.status)
-
-    if (email.status === 'approved') {
-        // まだ展開されていない -> emailsレベルのclaim + sent_emails展開
-        const { data, error } = await supabase.rpc('claim_and_expand_email_targets', {
-            p_tenant_id: email.tenant_id,
-            p_email_id: email.email_id,
-            p_event_name: email.event_name,
-            p_filter: email.event_filter,
-            p_filter_mode: email.filter_mode ?? 'and',
-        })
-        if (error) throw error
-        const result = data as { claimed: boolean }
-        if (!result.claimed) {
-            // 他の実行が既にemailsレベルでclaim済み
-            return { shouldProcess: false, targets: [] }
-        }
-        // この時点ではsent_emailsは全て'approved'として挿入されているだけ。
-        // 実際に送信してよいかは、次のclaim_pending_sent_targetsで改めて判定する
-    } else if (email.status !== 'sending') {
-        // 'sent'/'aborted'等は対象外
-        return { shouldProcess: false, targets: [] }
-    }
-
-    // ここが唯一の「宛先ごとの送信可否」を決める場所。
-    // email.statusが'approved'由来でも'sending'(前回中断)由来でも、
-    // 経路を問わずこの1関数だけが宛先行を排他的にclaimする
-    const { data: claimedTargets, error: claimError } = await supabase.rpc('claim_pending_sent_targets', {
-        p_tenant_id: email.tenant_id,
-        p_email_id: email.email_id,
-    })
-    console.log('claimError', claimError)
-    console.log('claimedTargets', claimedTargets)
-    // TODO: sent_eamils が sending ステータスで止まった場合リカバリされない
-    if (claimError) throw claimError
-
-    return { shouldProcess: true, targets: claimedTargets ?? [] }
-}
-
 /**
  * 登録されたメールを送信対象単位へ展開する
  * @param email 
@@ -519,8 +474,11 @@ export const expandEmailTargets = async (email: Email, supabase: SupabaseClient)
 
 /**
  * 指定されたemailの送信待ちデータ(sent_emails)を取得する
+ * RPC claim_pending_sent_targets(p_tenant_id, p_email_id, p_limit) は行ロックで
+ * 'approved'の宛先を原子的に'sending'へ遷移させるため、この関数が
+ * 宛先行を排他的にclaimする唯一の経路になる(同じ宛先への二重送信を防止)。
  * @param email 
- * @param limit 
+ * @param limit 1回の取得件数(env LIMIT)
  * @param supabase 
  * @returns 
  */

@@ -129,11 +129,15 @@ describe('claim_and_expand_email_targets / claim_pending_sent_targets の並行�
   it('claim_pending_sent_targetsを同時に複数回呼んでも各宛先はどれか1回しかclaimされない', async () => {
     const concurrency = 8
 
+    // deployed signature: claim_pending_sent_targets(p_tenant_id, p_email_id, p_limit)
+    // 本番とマイグレーション(20261216213000)はp_limit付き3引数版のみなので
+    // p_limitを省略するとPGRST202になる
     const results = await Promise.all(
       Array.from({ length: concurrency }, () =>
         supabase.rpc('claim_pending_sent_targets', {
           p_tenant_id: tenantId,
           p_email_id: emailId,
+          p_limit: targetCount,
         })
       )
     )

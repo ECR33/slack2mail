@@ -10,7 +10,7 @@ import { generateQrPng } from '#shared/utils/qr'
 import { parseAttachmentMetas, ATTACHMENT_BUCKET } from '#shared/utils/attachments'
 import {
     appendMessage, getSentFolder, createRawMessage, getMessageId, getEmailClients,
-    getTrailerLink, getTrailerLinkHtml, getNumberOfSent, getEmails, resolveEmailTargets, updateSentEmail,
+    getTrailerLink, getTrailerLinkHtml, getNumberOfSent, getEmails, updateSentEmail,
     upsertEmail,
     expandEmailTargets,
     getWaitingEmails,
