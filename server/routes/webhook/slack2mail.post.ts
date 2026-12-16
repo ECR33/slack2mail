@@ -163,7 +163,11 @@ export default defineEventHandler(async (event) => {
                     } else {
                         const filters = getEvetnFilter(payload.view.state.values)
                         const mode = filterModeFromState(payload) ?? filter_mode
-                        const count = await getTargetCount(tenant_id, event_name, filters, mode, supabase)
+                        // 件数基準: Modalに入力された件名・本文が埋込むキーの部分集合
+                        const count = await getTargetCount(tenant_id, event_name, filters, mode, supabase, {
+                            subject: payload.view.state.values.subject?.input_action?.value,
+                            body: payload.view.state.values.body?.input_action?.value
+                        })
                         view = getSlackCountView(payload.trigger_id, count, mode)
                     }
                     // cast to any to satisfy ViewsPushArguments type requirements
@@ -200,7 +204,9 @@ export default defineEventHandler(async (event) => {
                         email.approval_count = 0
                         email.approved_by = []
                         await saveEmail(email, supabase)
-                        const targetCount = await getTargetCount(tenant_id, email.event_name ?? '', email.event_filter, email.filter_mode ?? 'and', supabase)
+                        const targetCount = await getTargetCount(tenant_id, email.event_name ?? '', email.event_filter, email.filter_mode ?? 'and', supabase, {
+                            subject: email.subject, body: email.body, html: email.html
+                        })
                         const content = getSlackChatMessage(email, targetCount, webEditUrl(email_id))
                         const result = await web.chat.update(content)
                     } else if (action_id == 'approve') {
@@ -273,7 +279,9 @@ export default defineEventHandler(async (event) => {
                     mail.schedule = null
                 }
                 const db_email = await saveEmail(mail, supabase)
-                const targetCount = await getTargetCount(tenant_id, db_email.event_name ?? '', db_email.event_filter, db_email.filter_mode ?? 'and', supabase)
+                const targetCount = await getTargetCount(tenant_id, db_email.event_name ?? '', db_email.event_filter, db_email.filter_mode ?? 'and', supabase, {
+                    subject: db_email.subject, body: db_email.body, html: db_email.html
+                })
                 const content = getSlackChatMessage(db_email, targetCount, webEditUrl(db_email.email_id))
                 console.info('content', JSON.stringify(content,null,2))
                 if (db_email.approval_thread_ts) {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Email, EmailInsert } from '#shared/types'
 import { DateTime } from 'luxon'
+import { extractEmbededKeys } from './index'
 
 /**
  * supabaseからsign outする
@@ -157,21 +158,33 @@ export const getReceipientGroupValues = async (eventName: string, eventFilterNam
 }
 
 /**
- * 指定条件での送信対象件数(distinct email_addr)を取得する
- * 展開・claimは行わない。claim_and_expand_email_targetsと同じ条件式。
+ * 指定条件での送信対象件数を取得する(展開・claimは行わない)。
+ * 件数基準は展開時と同じ「埋込みキーの部分集合」である。
+ * contentを渡すと件名・本文・HTMLの埋込みマーカーからキーを抽出し、
+ * 同じアドレスでもキーの値が違えば別件として数える。
+ * content未指定(埋込みマーカーなし/不明)ならアドレス単位で1通として数える。
  * @param tenantId
  * @param eventName イベント名
  * @param filter [{column_name, column_value}] 配列
  * @param filterMode 'and' | 'or' カラム間の結合条件
  * @param supabase service_role client
+ * @param content このメールの件名・本文・HTML(埋込みキー抽出用)
  * @returns 件数
  */
-export const getTargetCount = async (tenantId: string, eventName: string, filter: any, filterMode: string, supabase: SupabaseClient): Promise<number> => {
+export const getTargetCount = async (
+    tenantId: string,
+    eventName: string,
+    filter: any,
+    filterMode: string,
+    supabase: SupabaseClient,
+    content?: { subject?: string | null, body?: string | null, html?: string | null }
+): Promise<number> => {
     const { data, error } = await supabase.rpc('count_email_targets', {
         p_tenant_id: tenantId,
         p_event_name: eventName,
         p_filter: filter,
-        p_filter_mode: filterMode ?? 'and'
+        p_filter_mode: filterMode ?? 'and',
+        p_embeded_keys: content ? extractEmbededKeys([content.subject, content.body, content.html]) : null
     })
     if (error) {
         console.error('getTargetCount error', error.message)

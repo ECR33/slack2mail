@@ -16,6 +16,34 @@ export const parseEmbeded = (body: string, vars: any) => {
 }
 
 /**
+ * 埋込みマーカー((( key ))) / （（（ key ））） から、この内容が実際に参照する
+ * キー名を集める。QRマーカー((( qr:key )))は値参照が embeded_values[key] なので
+ * 'qr:'接頭辞(大小文字無視)を除いてキー名にする(html.ts QR_MARKER_REと同じ扱い)。
+ *
+ * 送信対象の重複排除では「このメールが使うキーの部分集合」が基準になる。
+ * 同じメールアドレスでも、使うキーの値が違えば別内容のメールとして送る必要がある
+ * (例: 1年生と3年生の兄弟の親は送付先が同じで、学年を埋込むメールは2通必要)。
+ * マーカーが全く無い内容はキー集合が空になり、アドレス単位で1通にまとまる。
+ * @param texts 件名・本文・HTML本文など(未指定要素は無視)
+ * @returns 重複を除いたキー名の配列(出現順)
+ */
+export const extractEmbededKeys = (texts: (string | undefined | null)[]): string[] => {
+    const keys = new Set<string>()
+    for (const text of texts) {
+        if (!text) continue
+        for (const m of text.matchAll(/\(\(\(\s*(.*?)\s*\)\)\)/g)) {
+            const key = m[1]?.replace(/^qr:/i, '')
+            if (key) keys.add(key)
+        }
+        for (const m of text.matchAll(/（（（\s*(.*?)\s*）））/g)) {
+            const key = m[1]?.replace(/^qr:/i, '')
+            if (key) keys.add(key)
+        }
+    }
+    return [...keys]
+}
+
+/**
  * Google Spreadsheetから読み出した配列をjson形式に変換する
  * @param rows 行の配列
  * @returns json形式の配列データ

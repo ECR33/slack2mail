@@ -670,6 +670,7 @@ export type Database = {
       claim_and_expand_email_targets: {
         Args: {
           p_email_id: string
+          p_embeded_keys?: Json
           p_event_name: string
           p_filter?: Json
           p_filter_mode?: string
@@ -702,6 +703,7 @@ export type Database = {
       }
       count_email_targets: {
         Args: {
+          p_embeded_keys?: Json
           p_event_name: string
           p_filter?: Json
           p_filter_mode?: string

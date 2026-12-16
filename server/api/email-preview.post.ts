@@ -31,7 +31,9 @@ export default defineEventHandler(async event => {
         return { count: 0, target_info: null, subject, body: text, html: htmlRaw ? cidImagesToUrls(normalizeQuillHtml(htmlRaw), tenantId, emailId) : null }
     }
 
-    const count = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
+    // 件数基準: このプレビュー内容が埋込むキーの部分集合(同じアドレスでもキー値が
+    // 違えば別件として数える。マーカー無しならアドレス単位1通)
+    const count = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient, { subject, body: text, html: htmlRaw })
     const sample = await getSampleEventData(tenantId, eventName, filter, filterMode, adminClient)
     const embeded = sample?.embeded_values ?? {}
 

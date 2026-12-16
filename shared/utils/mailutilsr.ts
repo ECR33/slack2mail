@@ -8,6 +8,7 @@ import { DateTime } from 'luxon'
 import type { Email, EmailInsert, EmailUpdate, SentEmailInsert } from '#shared/types'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport'
 import { htmlEscape } from './html'
+import { extractEmbededKeys } from './index'
 
 /**
  * IMAPを操作するクライアントを作成する
@@ -446,6 +447,9 @@ export const getTargetEmails = async (tenant_id: string, event_name: string, fil
 
 /**
  * 登録されたメールを送信対象単位へ展開する
+ * 重複排除の基準は「このメールの件名・本文が実際に埋込むキーの部分集合」である。
+ * キー集合が空(埋込みマーカーなし)ならアドレス単位で1通。キーの値が異なる受信者は
+ * 同じアドレスでも別の行として展開する(兄弟の親など、同一宛先で内容が違う場合)。
  * @param email 
  * @param supabase 
  * @returns 
@@ -462,6 +466,8 @@ export const expandEmailTargets = async (email: Email, supabase: SupabaseClient)
             p_event_name: email.event_name,
             p_filter: email.event_filter,
             p_filter_mode: email.filter_mode ?? 'and',
+            // 送信時点でこのメールが参照する埋込みキー(件名・本文・HTMLから抽出)
+            p_embeded_keys: extractEmbededKeys([email.subject, email.body, email.html]),
         })
         if (error) throw error
         result = data as { claimed: boolean, targets: [] }
@@ -469,7 +475,6 @@ export const expandEmailTargets = async (email: Email, supabase: SupabaseClient)
         // 実際に送信してよいかは、次のclaim_pending_sent_targetsで改めて判定する
     }
     return { shouldProcess: result.claimed, targetLength: result.targets.length }
-
 }
 
 /**

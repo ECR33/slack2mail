@@ -2,7 +2,7 @@
 
 begin;
 
-select plan(30);
+select plan(37);
 
 -- ============================================================
 -- Fixtures
@@ -391,6 +391,94 @@ select is(
   2,
   'p_limit未到達の2件はapprovedのまま残り次回claimされる'
 );
+
+-- ============================================================
+-- 6. 埋込みキーの部分集合による重複排除(兄弟の親: 同じアドレスで別内容)
+-- ============================================================
+
+insert into public.event_config (tenant_id, event_name)
+values ('11111111-1111-1111-1111-111111111111', 'test-event-sibling');
+
+-- 同じ保護者アドレスに 1年生 row と 3年生 row が並ぶ
+insert into public.event_data (tenant_id, event_name, data_id, email_addr, event_attr, embeded_values)
+values
+  ('11111111-1111-1111-1111-111111111111', 'test-event-sibling', '101', 'sibling-parent@example.com', '{"grade":"1"}', '{"grade":"1","nickname":"taro"}'),
+  ('11111111-1111-1111-1111-111111111111', 'test-event-sibling', '102', 'sibling-parent@example.com', '{"grade":"3"}', '{"grade":"3","nickname":"hanako"}'),
+  ('11111111-1111-1111-1111-111111111111', 'test-event-sibling', '103', 'other-parent@example.com', '{"grade":"2"}', '{"grade":"2","nickname":"jiro"}');
+
+-- 埋込みマーカー無し(全員へ同じ内容)のメール
+insert into public.emails (
+  email_id, tenant_id, subject, body, event_name, event_filter,
+  status, approval_channel, approval_thread_ts
+)
+values (
+  'email-sibling-nomarker', '11111111-1111-1111-1111-111111111111',
+  '全校へのお知らせ', '全員同じ内容', 'test-event-sibling', null,
+  'approved', 'C0000005', 'T0000005'
+);
+
+-- 学年を埋込むメール(((( grade )))を参照)
+insert into public.emails (
+  email_id, tenant_id, subject, body, event_name, event_filter,
+  status, approval_channel, approval_thread_ts
+)
+values (
+  'email-sibling-grade', '11111111-1111-1111-1111-111111111111',
+  '((( nickname )))さん((( grade )))年生', '学年別の内容', 'test-event-sibling', null,
+  'approved', 'C0000006', 'T0000006'
+);
+
+-- マーカー無し: 兄弟の親は1通にまとまる(アドレス単位)
+create temporary table t_sibling_nomarker as
+select * from (
+  select (result->>'claimed')::boolean as claimed,
+         jsonb_array_length(result->'targets') as targets
+  from public.claim_and_expand_email_targets(
+    '11111111-1111-1111-1111-111111111111'::uuid, 'email-sibling-nomarker', 'test-event-sibling',
+    null, 'and', null
+  ) as result
+) s;
+
+select is((select targets::int from t_sibling_nomarker), 2,
+  '埋込みマーカー無しなら同じアドレスは1通(2家庭=2通)');
+
+select is(
+  (select count(*)::int from public.sent_emails where email_id = 'email-sibling-nomarker'),
+  2,
+  'マーカー無し展開はsent_emailsも2行(sibling-parentは1行だけ)'
+);
+
+-- 学年を埋込む: 同じアドレスでもgradeが違えば別行(別内容)として展開する
+create temporary table t_sibling_grade as
+select * from (
+  select (result->>'claimed')::boolean as claimed,
+         jsonb_array_length(result->'targets') as targets
+  from public.claim_and_expand_email_targets(
+    '11111111-1111-1111-1111-111111111111'::uuid, 'email-sibling-grade', 'test-event-sibling',
+    null, 'and', '["grade"]'::jsonb
+  ) as result
+) s;
+
+select is((select targets::int from t_sibling_grade), 3,
+  'gradeを埋込むメールは同じアドレスでも学年別に分かれて3通');
+
+select is(
+  (select count(*)::int from public.sent_emails
+     where email_id = 'email-sibling-grade' and event_email_addr = 'sibling-parent@example.com'),
+  2,
+  '兄弟の親宛は1年生用と3年生用の2行が存在する'
+);
+
+select is((select num_of_target::int from public.emails where email_id = 'email-sibling-grade'), 3,
+  'num_of_targetは展開行数と一致する(埋込みキー基準)');
+
+select is(public.count_email_targets(
+    '11111111-1111-1111-1111-111111111111'::uuid, 'test-event-sibling', null, 'and', '["grade"]'::jsonb), 3,
+  'count_email_targetsは展開時と同じ基準で3件(grade埋込み)');
+
+select is(public.count_email_targets(
+    '11111111-1111-1111-1111-111111111111'::uuid, 'test-event-sibling', null, 'and', null), 2,
+  'count_email_targetsはキー未指定ならアドレス単位で2件');
 
 select * from finish();
 -- commit;

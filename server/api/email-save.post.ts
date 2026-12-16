@@ -84,7 +84,7 @@ export default defineEventHandler(async event => {
     const appUrl = useRuntimeConfig(event).public.appUrl as string
     let targetCount: number | null = null
     try {
-        targetCount = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient)
+        targetCount = await getTargetCount(tenantId, eventName, filter, filterMode, adminClient, { subject, body: text, html })
     } catch (e) {
         console.warn('email-save: 対象件数計算失敗(表示なしで続行)', e)
     }

@@ -19,6 +19,27 @@ Slack画面からメールを送信する機能
 
 ![data](./img/data.drawio.svg)
 
+## 送信対象の重複排除(埋込みキー基準)
+
+承認メールを `sent_emails` へ展開するとき、重複排除の基準は
+「このメールが実際に参照する埋込みキーの部分集合」である(`subject`/`body`/`html`の
+`((( key )))`・`（（（ key ）））`、QRマーカー `((( qr:key )))` はキー `key` を参照)。
+
+- マーカーが無い内容(全員へ同じ文面) → キー集合が空 → アドレス単位で1通
+- マーカーを埋込む内容 → 同じアドレスでもキーの値が違えば別の行として展開する
+  (例: 1年生と3年生の兄弟の親は送付先が同じで、学年を埋込むメールは2通必要)
+- 一意性は索引 `sent_emails_upsert_constraint(tenant_id, email_id, event_email_addr,
+  coalesce(embeded_values::text,'{}'))` で担保する(式索引なので constraint ではなく索引のみ)。
+- `emails.num_of_target` は展開行数(埋込みキー基準の distinct 件数)と一致する。
+
+キー集合は TS側(`extractEmbededKeys`)から RPC へ渡す(`claim_and_expand_email_targets` /
+`count_email_targets` の `p_embeded_keys`)。SQL側で本文を再解釈しないため、送信時点の
+メール内容(承認後に編集された場合はその内容)が基準になる。
+
+適用順序: マイグレーション(`20261216221000_dedup_embeded_targets.sql`)とアプリコードは
+**同時に**反映する。旧関数のまま新コード(`p_embeded_keys`指定)を動かすと
+PostgREST が PGRST202(関数signature不一致)を返し送信が止まる。
+
 ## 構成
 
 - Nuxt

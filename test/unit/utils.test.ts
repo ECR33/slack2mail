@@ -4,6 +4,7 @@ import { sh2json } from '/shared/utils/index.ts'
 import { readEvent, getSlack2mailConfig } from '/shared/utils/index.ts'
 import { __test__ } from '/shared/utils/index.ts'
 import { parseEmbeded } from '../../shared/utils'
+import { extractEmbededKeys } from '../../shared/utils'
 import { selectEventConfigs } from '../../shared/utils'
 
 describe('スプレッドシート変換テスト', () => {
@@ -213,6 +214,22 @@ describe('埋め込み文字列パース', () => {
         const _parsed = "(((氏名 ))) 様 あなたの番号は2025-001です。"
         const parsed = parseEmbeded(body, vars)
         expect(parsed).toEqual(_parsed)
+    })
+})
+
+describe('埋込みキー抽出(重複排除の基準)', () => {
+    it('半角・全角マーカーからキーを集める(重複は除く, 出現順)', () => {
+        expect(extractEmbededKeys(['((( nickname )))さん((( grade )))年生', '((( grade )))の成績'])).toEqual(['nickname', 'grade'])
+        expect(extractEmbededKeys(['（（（ 名前 ）））と((( 名前 )))'])).toEqual(['名前'])
+    })
+    it('マーカーが無ければ空(アドレス単位で1通にまとまる)', () => {
+        expect(extractEmbededKeys(['全校へのお知らせ', '全員同じ内容', null, undefined])).toEqual([])
+    })
+    it('QRマーカー((( qr:key )))は参照キーkeyとして扱う', () => {
+        expect(extractEmbededKeys(['((( qr:payment_url )))', '((( QR:url ))))'])).toEqual(['payment_url', 'url'])
+    })
+    it('HTML本文内のマーカーも抽出する', () => {
+        expect(extractEmbededKeys([undefined, undefined, '<p>((( grade )))</p>'])).toEqual(['grade'])
     })
 })
 
