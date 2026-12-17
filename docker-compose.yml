@@ -12,6 +12,11 @@ services:
       - .env
     environment:
       - TZ=Asia/Tokyo
+      # 951MBのインスタンスではNodeのヒープ無制限だとホスト全体がOOMになる。
+      # ヒープを256MBに抑え、容器側(cgroup)でOOMさせてdockerが再起動する。
+      - NODE_OPTIONS=--max-old-space-size=256
+    # ホストのメモリ枯渇を防ぐため容器に上限を設ける
+    mem_limit: 300m
     expose:
       - "3000"
     # ポートをhostにpublishする必要はない(cloudflaredが同一ネットワーク経由で叩く)
@@ -29,3 +34,4 @@ services:
     command: tunnel --no-autoupdate run
     depends_on:
       - app
+    mem_limit: 128m
